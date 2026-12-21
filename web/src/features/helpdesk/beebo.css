@@ -1,0 +1,74 @@
+.beebo-panel {
+  position: absolute;
+  right: 0;
+  bottom: 2.5rem;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  width: min(25.5rem, calc(100vw - 1.5rem));
+  height: min(39rem, calc(100dvh - 7.75rem - env(safe-area-inset-bottom)));
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 1.35rem;
+  background: var(--popover);
+  color: var(--foreground);
+  box-shadow: 0 12px 36px rgb(0 0 0 / .17);
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+}
+.beebo-panel[data-expanded="true"] { width: min(40rem, calc(100vw - 1.5rem)); height: calc(100dvh - 7.75rem - env(safe-area-inset-bottom)); }
+.beebo-header { display: flex; align-items: center; gap: .45rem; padding: .9rem; background: linear-gradient(115deg, #201f1d, #38352c); color: #fffdf6; }
+.beebo-header button { display: grid; width: 1.65rem; height: 1.85rem; place-items: center; border-radius: .45rem; }
+.beebo-header button:hover { background: rgb(255 255 255 / .14); }
+.beebo-avatar, .beebo-composer button { display: grid; place-items: center; border-radius: .85rem; background: var(--accent); color: var(--accent-foreground); }
+.beebo-avatar { width: 2.3rem; height: 2.3rem; margin-right: .2rem; }
+.beebo-live { padding: .12rem .35rem; border-radius: .3rem; background: rgb(255 216 95 / .16); color: var(--accent); }
+.beebo-tabs, .beebo-chips, .beebo-composer { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
+.beebo-tabs { padding: .4rem .6rem; border-bottom: 1px solid var(--border); background: var(--muted); }
+.beebo-tabs button, .beebo-chips button { display: inline-flex; align-items: center; gap: .35rem; border-radius: .5rem; padding: .32rem .55rem; font-size: .75rem; font-weight: 550; }
+.beebo-tabs button[aria-pressed="true"] { background: var(--popover); box-shadow: 0 1px 3px rgb(0 0 0 / .18); }
+.beebo-tabs small { background: var(--secondary); border-radius: 1rem; padding: 0 .35rem; }
+.beebo-content { min-height: 0; flex: 1; overflow-y: auto; overscroll-behavior: contain; background: color-mix(in srgb, var(--background) 50%, var(--popover)); padding: 1rem; }
+.beebo-greeting { display: flex; gap: .5rem; align-items: flex-start; }
+.beebo-greeting > svg { flex: none; margin-top: 2rem; padding: .25rem; border-radius: 50%; background: var(--accent); color: var(--accent-foreground); }
+.beebo-bubble { width: fit-content; max-width: 95%; padding: .65rem .85rem; border: 1px solid var(--border); border-radius: 1rem; background: var(--popover); font-size: .8rem; line-height: 1.55; box-shadow: 0 1px 3px rgb(0 0 0 / .08); }
+.beebo-time { display: block; margin: .3rem 0; color: var(--muted-foreground); font-size: .65rem; }
+.beebo-chips button { border-radius: 1rem; border: 1px solid color-mix(in srgb, var(--accent) 55%, var(--border)); background: var(--popover); }
+.beebo-chips button:hover { background: var(--accent); color: var(--accent-foreground); }
+.beebo-shortcuts, .beebo-composer { border-top: 1px solid var(--border); padding: .65rem .8rem; }
+.beebo-composer { flex-wrap: nowrap; }
+.beebo-composer input { min-width: 0; flex: 1; }
+.beebo-composer button { width: 2.2rem; height: 2.2rem; }
+.beebo-composer button:disabled { opacity: .5; }
+.beebo-panel label { display: grid; gap: .25rem; font-weight: 500; }
+.beebo-panel :is(input, select, textarea) {
+  background: var(--background);
+  border: 1px solid var(--border);
+  border-radius: .5rem;
+  color: var(--foreground);
+  padding: .5rem .65rem;
+  width: 100%;
+  font: inherit;
+}
+.beebo-action { background: var(--accent); color: var(--accent-foreground); border-radius: .75rem; padding: .5rem 1rem; font-weight: 600; }
+@media (min-width: 64rem) {
+  .beebo-panel { height: min(39rem, calc(100dvh - 3.5rem)); }
+  .beebo-panel[data-expanded="true"] { height: min(48rem, calc(100dvh - 3.5rem)); }
+}
+.beebo-launcher {
+  --robot-width: 5.5rem;
+  display: block;
+  position: relative;
+  overflow: hidden;
+  width: var(--robot-width);
+  height: calc(var(--robot-width) * 1.04);
+  transition: height .35s ease-in-out;
+}
+.beebo-launcher[data-hidden="true"] { height: calc(var(--robot-width) * .51); }
+.beebo-model { position: absolute; inset: 0 0 auto; display: block; }
+.beebo-launcher[data-hidden="true"] .beebo-model { pointer-events: none; }
+.beebo-fallback { position: absolute; top: calc(var(--robot-width) * .18); left: 30%; width: 40%; height: auto; color: #19bc80; }
+.beebo-model:has(canvas) .beebo-fallback { display: none; }
+@media (min-width: 64rem) { .beebo-launcher { --robot-width: 7rem; } }
+@media (prefers-reduced-motion: reduce) { .beebo-launcher { transition: none; } }
+

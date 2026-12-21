@@ -1,0 +1,335 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:is(.dark *));
+
+/*
+ * "Butter" theme: a misty grey canvas melting into soft yellow, cream panels with large
+ * radii, charcoal for primary actions and a butter-yellow highlight. In dark mode the
+ * roles flip: warm charcoal panels, and yellow becomes the primary action colour.
+ */
+:root {
+  --radius: 1rem;
+  --background: #ecebe4;
+  --foreground: #2b2a28;
+  --card: rgb(255 253 246 / 0.8);
+  --card-foreground: #2b2a28;
+  --popover: #fffefa;
+  --popover-foreground: #2b2a28;
+  --primary: #2b2a28;
+  --primary-foreground: #fffdf6;
+  --secondary: #efece1;
+  --secondary-foreground: #3b3935;
+  --muted: #efece1;
+  --muted-foreground: #68645b;
+  --accent: #ffd85f;
+  --accent-foreground: #2b2a28;
+  --destructive: oklch(0.54 0.19 27);
+  --success: oklch(0.52 0.12 155);
+  --warning: oklch(0.75 0.14 70);
+  --warning-foreground: #6d4a00;
+  --border: #e4dfcf;
+  --input: #dcd6c4;
+  --ring: #d9a31a;
+  --glow: #ffd85f;
+  --glass-edge: rgb(255 255 255 / 0.75);
+  --glass-fill: rgb(255 253 246 / 0.58);
+  --glass-clear: rgb(255 253 246 / 0.42);
+  --glass-sheen: linear-gradient(135deg, rgb(255 255 255 / 0.5), transparent 38%, transparent 72%, rgb(255 255 255 / 0.28));
+  --glass-rim: inset 1px 1px 1px rgb(255 255 255 / 0.95), inset -1px -1px 1px rgb(255 255 255 / 0.6), inset 0 0 14px rgb(255 255 255 / 0.3);
+  --glass-shadow: 0 1px 2px rgb(0 0 0 / 0.04), 0 14px 34px -18px rgb(90 75 30 / 0.35);
+  --glass-shadow-float: 0 0 0 1px rgb(60 50 20 / 0.06), 0 24px 60px -18px rgb(50 40 15 / 0.4);
+  /* Solid dark panel (the "needs attention" list on the dashboard). */
+  --ink: #2b2a28;
+  --ink-foreground: #fffdf6;
+  --ink-muted: #aaa69b;
+  --sidebar: rgb(255 253 246 / 0.75);
+  --sidebar-foreground: #3b3935;
+  --sidebar-muted: #68645b;
+  --sidebar-active: #fbe9ac;
+  /* Chart series and chart chrome. */
+  --chart-1: #2b2a28;
+  --chart-2: #d99e00;
+  --chart-3: #3b7dd8;
+  --chart-4: #c2553a;
+  --chart-grid: #e4dfcf;
+  --chart-axis: #68645b;
+  /* Backdrop (components/theme/Backdrop.tsx): grey top-left, yellow light from the right. */
+  --bg-base-1: #d9dbde;
+  --bg-base-2: #f2eedd;
+  --bg-sun: #fbe48e;
+  --bg-sun-soft: #fbedb8;
+}
+
+.dark {
+  --background: #1a1917;
+  --foreground: #f4f1e8;
+  --card: rgb(40 38 35 / 0.82);
+  --card-foreground: #f4f1e8;
+  --popover: #2d2b28;
+  --popover-foreground: #f4f1e8;
+  --primary: #ffd85f;
+  --primary-foreground: #2b2a28;
+  --secondary: #3a3833;
+  --secondary-foreground: #f4f1e8;
+  --muted: #3a3833;
+  --muted-foreground: #b3aea2;
+  --accent: #ffd85f;
+  --accent-foreground: #2b2a28;
+  --destructive: oklch(0.7 0.17 25);
+  --success: oklch(0.75 0.13 155);
+  --warning-foreground: #f5cf75;
+  --border: rgb(255 255 255 / 0.09);
+  --input: rgb(255 255 255 / 0.15);
+  --ring: #ffd85f;
+  --glass-edge: rgb(255 255 255 / 0.07);
+  --glass-fill: rgb(40 38 35 / 0.6);
+  --glass-clear: rgb(40 38 35 / 0.45);
+  --glass-sheen: linear-gradient(135deg, rgb(255 255 255 / 0.09), transparent 38%, transparent 72%, rgb(255 255 255 / 0.04));
+  --glass-rim: inset 1px 1px 1px rgb(255 255 255 / 0.2), inset -1px -1px 1px rgb(255 255 255 / 0.09), inset 0 0 14px rgb(255 255 255 / 0.03);
+  --glass-shadow: 0 1px 2px rgb(0 0 0 / 0.2), 0 14px 34px -18px rgb(0 0 0 / 0.7);
+  --glass-shadow-float: 0 0 0 1px rgb(0 0 0 / 0.3), 0 24px 60px -18px rgb(0 0 0 / 0.8);
+  --ink: #12110f;
+  --ink-foreground: #f4f1e8;
+  --ink-muted: #a39e92;
+  --sidebar: rgb(40 38 35 / 0.86);
+  --sidebar-foreground: #ebe8de;
+  --sidebar-muted: #b3aea2;
+  --sidebar-active: #4a4228;
+  --chart-1: #f2efe6;
+  --chart-2: #d9a21b;
+  --chart-3: #4c8fe6;
+  --chart-4: #e0745a;
+  --chart-grid: #3a3833;
+  --chart-axis: #b3aea2;
+  --bg-base-1: #1c1d1f;
+  --bg-base-2: #1a1917;
+  --bg-sun: #4d3f14;
+  --bg-sun-soft: #2e2818;
+}
+
+/*
+ * Page colour right beside the sidebar; the selected menu item is filled with it so the two
+ * join up. Set on <html> only, so it keeps the page's theme inside the always-dark sidebar.
+ */
+html {
+  --sheet: #fdfbf3;
+  --sheet-foreground: #2b2a28;
+}
+html.dark {
+  --sheet: #2b2822;
+  --sheet-foreground: #ffd85f;
+}
+
+/* Page scrollbar without a track, so the page runs to the window's edge. */
+html:has(.nav-shell) {
+  @media (width >= 64rem) {
+    scrollbar-color: #a39c8a transparent;
+  }
+}
+
+/* The desktop sidebar is black in both themes: it carries `dark` plus these darker values. */
+.sidebar-black {
+  /* Pop-out menus sit over the (maybe light) page, so their rim needs to be dark too. */
+  --glass-clear: rgb(12 12 11 / 0.82);
+  --popover: #171615;
+  --secondary: #2a2926;
+  --sidebar-muted: #c9c4b7;
+  color: var(--foreground);
+  color-scheme: dark;
+}
+
+@theme inline {
+  --font-sans: "Outfit", ui-sans-serif, system-ui, sans-serif;
+  --radius-sm: calc(var(--radius) - 6px);
+  --radius-md: calc(var(--radius) - 4px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --radius-2xl: calc(var(--radius) + 8px);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-ink: var(--ink);
+  --color-ink-foreground: var(--ink-foreground);
+  --color-ink-muted: var(--ink-muted);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-glow: var(--glow);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-muted: var(--sidebar-muted);
+  --color-sidebar-active: var(--sidebar-active);
+}
+
+/*
+ * Liquid glass. Light catches the top-left and bottom-right edges (--glass-rim), and the
+ * fill is brighter where the light enters. Floating panels use <GlassLayer> instead of
+ * these utilities directly; it adds the refracting edge.
+ *
+ * High-contrast mode gets solid panels. prefers-reduced-transparency is deliberately not used:
+ * Windows reports it whenever "Transparency effects" is off, which is common on shop PCs.
+ */
+
+/* Frosted surface for cards and pills in the page. */
+@utility glass {
+  background: var(--glass-sheen), var(--glass-fill);
+  backdrop-filter: blur(18px) saturate(1.5);
+  border: 1px solid var(--glass-edge);
+  box-shadow: var(--glass-rim), var(--glass-shadow);
+  @media (prefers-contrast: more) {
+    background: var(--popover);
+    backdrop-filter: none;
+  }
+  @media print {
+    backdrop-filter: none;
+    box-shadow: none;
+  }
+}
+
+/* Clearer glass that bends the page at its edge; --lens is set by lib/liquidLens.ts. */
+@utility glass-lens {
+  background: var(--glass-sheen), var(--glass-clear);
+  backdrop-filter: blur(3px) var(--lens,) saturate(1.6);
+  border: 1px solid var(--glass-edge);
+  box-shadow: var(--glass-rim), var(--glass-shadow-float);
+  @media (prefers-contrast: more) {
+    background: var(--popover);
+    backdrop-filter: none;
+  }
+}
+
+/* Nearly solid middle for glass-lens, fading out towards the rim, so text stays readable. */
+@utility glass-core {
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 12px;
+    border-radius: inherit;
+    background: var(--popover);
+    opacity: 0.88;
+    filter: blur(7px);
+  }
+}
+
+/* Lit edge only: secondary buttons, selected menu items. */
+@utility glass-rim {
+  box-shadow: var(--glass-rim), 0 1px 3px rgb(0 0 0 / 0.07);
+}
+
+/* Solid coloured glass: primary, accent and danger buttons. */
+@utility glass-tint {
+  background-image: linear-gradient(180deg, rgb(255 255 255 / 0.22), transparent 55%);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.4),
+    inset 0 -1px 0 rgb(255 255 255 / 0.12),
+    0 6px 16px -8px rgb(0 0 0 / 0.45);
+}
+
+/* Panels swell into place. No opacity here: it would switch the glass off while it runs. */
+@utility glass-pop {
+  animation: glass-pop 260ms cubic-bezier(0.2, 1.3, 0.4, 1);
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+@keyframes glass-pop {
+  from {
+    scale: 0.95;
+  }
+}
+
+/*
+ * The black sidebar column on desktop. The page lies on it like a sheet: flush with the top,
+ * right and bottom of the window, with rounded corners (28px) on the sidebar side.
+ * Needs --nav-w (sidebar width).
+ *
+ * It is one box that overshoots the screen by 300px. Its thick transparent border is the
+ * painted part, and the mask cuts out the inside, following the inner corner curve.
+ */
+@utility nav-shell {
+  position: fixed;
+  inset: -300px;
+  border: 300px solid transparent;
+  border-left-width: calc(300px + var(--nav-w));
+  border-radius: calc(328px + var(--nav-w)) 0 0 calc(328px + var(--nav-w)) / 328px;
+  background: #0c0c0b border-box;
+  mask:
+    linear-gradient(#000 0 0) padding-box exclude,
+    linear-gradient(#000 0 0) border-box;
+  transition: border-left-width 200ms;
+}
+
+/* Resting menu item. */
+@utility nav-pill {
+  background: rgb(255 255 255 / 0.07);
+  &:hover {
+    background: rgb(255 255 255 / 0.15);
+  }
+}
+
+/* Shape behind the selected menu item: runs to the sidebar's edge and flares into the page
+ * with two curves. Placed and moved by useSlidingTab. */
+@utility nav-tab {
+  background: var(--sheet);
+  border-radius: 999px 0 0 999px;
+  &::before,
+  &::after {
+    content: "";
+    position: absolute;
+    right: 0;
+    width: 18px;
+    height: 18px;
+    pointer-events: none;
+  }
+  &::before {
+    bottom: 100%;
+    background: radial-gradient(circle at 0 0, transparent 17.5px, var(--sheet) 18px);
+  }
+  &::after {
+    top: 100%;
+    background: radial-gradient(circle at 0 100%, transparent 17.5px, var(--sheet) 18px);
+  }
+}
+
+/* Diagonal hatching for "quiet" chart segments. */
+@utility hatch {
+  background: repeating-linear-gradient(
+    -45deg,
+    color-mix(in oklab, var(--foreground) 22%, transparent) 0 1px,
+    var(--card) 1px 6px
+  );
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground antialiased;
+    font-feature-settings: "tnum" 1; /* tabular numbers for money columns */
+  }
+  @media print {
+    body {
+      background: white;
+    }
+  }
+  /* Inside the print preview popup the popup has its own Print/Close buttons. */
+  .embedded .no-print {
+    display: none !important; /* beats utilities such as `flex` on the toolbar */
+  }
+}
