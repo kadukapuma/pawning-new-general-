@@ -9,7 +9,8 @@ use Carbon\CarbonInterface;
 /**
  * What a ticket owes on a date.
  *
- *   interest        = unpaid started months, with optional early rate on the last
+ *   interest        = unpaid started months, with optional early rate on the last,
+ *                     less what was already paid towards those months
  *   arrears_total   = interest + service charge + unpaid letter postage   (no capital)
  *   redemption_total= capital + arrears_total
  *
@@ -38,6 +39,7 @@ final class TicketStatement
         public readonly bool $earlyApplied = false,
         public readonly ?string $earlyUntil = null,
         public readonly ?string $earlyRate = null,
+        public readonly string $interestPartPaid = '0.00',
     ) {}
 
     /**
@@ -57,6 +59,7 @@ final class TicketStatement
         int $earlyMonths = 0,
         string $earlyRate = '0',
         ?array $earlyRatesByMonth = null,
+        string|int|float $interestPartPaid = 0,
     ): self {
         $asOf = CarbonImmutable::parse($asOf)->startOfDay();
         $elapsed = StartedMonthInterest::monthsElapsed($start, $asOf);
@@ -71,6 +74,7 @@ final class TicketStatement
         $interest = $early
             ? Dec::money(Dec::pct($principal, Dec::add(Dec::mul($monthlyRate, $due - 1), $earlyRate)))
             : StartedMonthInterest::interest($principal, $monthlyRate, $due);
+        $interest = Money::max(Money::sub($interest, $interestPartPaid), 0);
 
         $letters = [1 => '0.00', 2 => '0.00', 3 => '0.00'];
         foreach ($letterCharges as $no => $amount) {
@@ -88,6 +92,7 @@ final class TicketStatement
             days: StartedMonthInterest::days($start, $asOf),
             principal: Money::of($principal),
             interest: $interest,
+            interestPartPaid: Money::of($interestPartPaid),
             serviceCharge: $service,
             letterCharges: $letters,
             letterCharge: $letterTotal,
@@ -106,6 +111,7 @@ final class TicketStatement
             'days' => $this->days,
             'principal' => $this->principal,
             'interest' => $this->interest,
+            'interest_part_paid' => $this->interestPartPaid,
             'early_rate' => $this->earlyRate,
             'early_applied' => $this->earlyApplied,
             'early_until' => $this->earlyUntil,

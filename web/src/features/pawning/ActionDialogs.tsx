@@ -27,6 +27,7 @@ function StatementLines({ s }: { s: Statement }) {
         label={interestLabel(s)}
         value={formatMoney(s.interest)}
       />
+      {Number(s.interest_part_paid) > 0 && <Line label="Interest already part paid" value={formatMoney(s.interest_part_paid)} tone="muted" />}
       {Number(s.service_charge) > 0 && <Line label="Service charge" value={formatMoney(s.service_charge)} />}
       {Number(s.letter_charge) > 0 && <Line label="Letter postage" value={formatMoney(s.letter_charge)} />}
     </>

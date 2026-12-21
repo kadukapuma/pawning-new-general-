@@ -40,9 +40,10 @@ export function TicketDetailPage() {
 
   // Open an action straight from the menu (?action=...) or print after saving (?print=1).
   useEffect(() => {
+    if (!ticket.data) return // keep the parameters until the ticket has loaded
     const action = params.get('action') as DialogName
-    if (action && ticket.data?.status === 'active') setDialog(action)
-    if (params.get('print') === '1' && ticket.data) openPrintPreview(`/print/ticket/${ticket.data.id}`, `Pawn ticket ${ticket.data.receipt_no}`)
+    if (action && ticket.data.status === 'active') setDialog(action)
+    if (params.get('print') === '1') openPrintPreview(`/print/ticket/${ticket.data.id}`, `Pawn ticket ${ticket.data.receipt_no}`)
     if (action || params.get('print')) setParams({}, { replace: true })
   }, [ticket.data]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -91,11 +92,11 @@ export function TicketDetailPage() {
           </p>
           {t.renewed_from && <p className="text-sm">Renewed from <Link className="text-primary hover:underline" to={`/pawning/tickets/${t.renewed_from.id}`}>receipt {t.renewed_from.receipt_no}</Link></p>}
           {t.renewed_to && <p className="text-sm">Renewed to <Link className="text-primary hover:underline" to={`/pawning/tickets/${t.renewed_to.id}`}>receipt {t.renewed_to.receipt_no}</Link></p>}
-          {active && early && !t.is_blocked && <p className="mt-1 text-sm text-muted-foreground">Use “Take payment and renew” to pay only interest or part of the loan.</p>}
-          {t.is_blocked && <p className="mt-1 text-sm text-destructive">Blocked: {t.block_reason}{early && ' · Unblock before taking a payment or redeeming.'}</p>}
+          {active && early && !t.is_blocked && <p className="mt-1 text-sm text-muted-foreground">Less than the interest is saved as a part payment. To pay the full interest or part of the loan, use “Take payment and renew”.</p>}
+          {t.is_blocked && <p className="mt-1 text-sm text-destructive">Blocked: {t.block_reason}{early && ' · Unblock before renewing or redeeming. Part payments are still allowed.'}</p>}
         </div>
         <div className="flex flex-wrap gap-2">
-          {active && !early && can('pawn.part_payment') && <Button onClick={() => setDialog('part-payment')}><Wallet className="size-4" /> Take payment</Button>}
+          {active && can('pawn.part_payment') && <Button onClick={() => setDialog('part-payment')}><Wallet className="size-4" /> Take payment</Button>}
           {active && can('pawn.renew') && <Button variant="secondary" disabled={t.is_blocked} onClick={() => setDialog('renewal')}><RefreshCw className="size-4" /> Take payment and renew</Button>}
           {active && can('pawn.redeem') && <Button variant="accent" disabled={t.is_blocked} onClick={() => setDialog('redeem')}><Banknote className="size-4" /> Redeem</Button>}
           <Button variant="secondary" onClick={() => openPrintPreview(`/print/ticket/${t.id}`, `Pawn ticket ${t.receipt_no}`)}><Printer className="size-4" /> Print ticket</Button>
@@ -121,6 +122,7 @@ export function TicketDetailPage() {
               <Row label="As of">{s.calculation_date} ({s.days} day{s.days === 1 ? '' : 's'})</Row>
               <Row label="Capital">{formatMoney(s.principal)}</Row>
               <Row label={interestLabel(s)}>{formatMoney(s.interest)}</Row>
+              {Number(s.interest_part_paid) > 0 && <Row label="Interest already part paid">{formatMoney(s.interest_part_paid)}</Row>}
               <Row label="Service charge">{formatMoney(s.service_charge)}</Row>
               <Row label="Letter postage">{formatMoney(s.letter_charge)}</Row>
               <Row label="Arrears (excl. capital)">{formatMoney(s.arrears_total)}</Row>
@@ -190,7 +192,7 @@ export function TicketDetailPage() {
                 <Td className="font-mono text-xs">{x.txn_no}</Td>
                 <Td>{txnLabel[x.type] ?? x.type}{reversedIds.has(x.id) && <> <Badge tone="warning">reversed</Badge></>}</Td>
                 <Td className="text-right">{x.interest_days || ''}</Td>
-                <Td className="text-right tabular-nums">{Number(x.interest_due) ? formatMoney(x.interest_due) : ''}</Td>
+                <Td className="text-right tabular-nums">{Number(x.interest_paid) ? formatMoney(x.interest_paid) : ''}</Td>
                 <Td className="text-right tabular-nums">{Number(x.service_charge) + Number(x.postage_charge) + Number(x.stamp_duty) ? formatMoney(Number(x.service_charge) + Number(x.postage_charge) + Number(x.stamp_duty)) : ''}</Td>
                 <Td className="text-right tabular-nums text-success">{Number(x.cash_received) ? formatMoney(x.cash_received) : ''}</Td>
                 <Td className="text-right tabular-nums text-destructive">{Number(x.cash_paid) ? formatMoney(x.cash_paid) : ''}</Td>
@@ -249,16 +251,14 @@ export function TicketDetailPage() {
 
       {active && (
         <>
-          {!early && <TakePaymentDialog ticket={t} open={dialog === 'part-payment'} onClose={() => setDialog(null)} onDone={done} />}
+          <TakePaymentDialog ticket={t} open={dialog === 'part-payment'} onClose={() => setDialog(null)} onDone={done} />
           <RenewLoanDialog ticket={t} open={dialog === 'renewal'} onClose={() => setDialog(null)} onDone={done} />
           <RedemptionDialog ticket={t} open={dialog === 'redeem'} onClose={() => setDialog(null)} onDone={done} />
           <ReasonDialog
             open={dialog === 'block' || dialog === 'unblock'}
             onClose={() => setDialog(null)}
             title={dialog === 'block' ? 'Block ticket' : 'Unblock ticket'}
-            description={dialog !== 'block' ? 'Allow redemption and renewal again.' : early
-              ? 'This ticket must be unblocked before the customer can renew or redeem it.'
-              : 'A blocked ticket cannot be redeemed or renewed. Part payments are still allowed.'}
+            description={dialog !== 'block' ? 'Allow redemption and renewal again.' : 'A blocked ticket cannot be redeemed or renewed. Part payments are still allowed.'}
             confirmLabel={dialog === 'block' ? 'Block' : 'Unblock'}
             danger={dialog === 'block'}
             onConfirm={async (reason) => {

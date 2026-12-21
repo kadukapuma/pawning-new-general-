@@ -5,7 +5,10 @@ export type Statement = {
   calculation_date: string
   days: number
   principal: Money
+  /** Still to pay, after what was part paid. */
   interest: Money
+  /** Already paid towards the unpaid months. */
+  interest_part_paid: Money
   service_charge: Money
   letter_charges: Record<string, Money>
   letter_charge: Money

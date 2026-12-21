@@ -35,6 +35,7 @@ class PawnTicket extends Model
     protected $attributes = [
         'renewed_from_id' => null,
         'interest_months_paid' => 0,
+        'interest_part_paid' => '0.00',
         'letter_charges_paid' => '0.00',
         'status' => self::STATUS_ACTIVE,
         'arrears_stage' => 'none',
@@ -59,6 +60,7 @@ class PawnTicket extends Model
             'principal_original' => 'decimal:2',
             'principal_current' => 'decimal:2',
             'interest_months_paid' => 'integer',
+            'interest_part_paid' => 'decimal:2',
             'letter_charges_paid' => 'decimal:2',
             'monthly_interest_rate' => 'decimal:4',
             'is_blocked' => 'boolean',

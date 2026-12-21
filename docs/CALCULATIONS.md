@@ -49,19 +49,23 @@ With different settings on the same example loan, each month uses its own row. T
 On 11 April, month 4 starts at Rs. 1,600.00 total interest because it has no early row. A fresh renewal starts with month 1 of the chosen version, even if that month has no early row.
 
 ## Totals (`TicketStatement`, `RedemptionCalculator`)
+- Interest = the interest of the unpaid months − what was part paid towards them (`interest_part_paid`), never below 0.
 - Arrears = interest + service charge + letter postage (no capital). Redemption = capital + arrears (+ stamp duty) − discount.
 - The monthly rate is the ticket's frozen version; service charge follows the version in force on the date. Each issued letter keeps the postage charged at printing.
 - Discount cannot exceed interest + charges.
 - Cash rounding: a gap under Rs. 5 between cash and payable is booked as a rounding adjustment; Rs. 5 or more is rejected.
 
 ## Payment (`LoanPaymentService`)
-- Take payment is unavailable for tickets issued with early terms, even after the eligible months. Use Renew for interest-only or partial principal payments. Blocked tickets with early terms must be unblocked first. Ordinary blocked tickets still allow Take payment.
-- Interest + letter postage must be paid in full, the rest reduces the loan. No service charge or stamp duty.
+- Less than the interest + letter postage due is a part payment. Postage is taken first, then interest. The loan amount, receipt, due date and unpaid months stay, and the amount is taken off the interest at the next payment, renewal or redemption. No discount is allowed on it.
+- Example with the early-rate loan above: Rs. 50 paid on 15 January leaves Rs. 50 due that day and Rs. 350 due from 18 January.
+- A part payment leaves a queued ticket in the forfeit queue and a pending promise open. A full payment removes it from the queue and keeps the promise.
+- Tickets issued with early terms take only part payments here, even after the eligible months. Once the interest is covered, use Renew. Blocked tickets still allow Take payment.
+- From the full interest + letter postage upwards, the rest reduces the loan. No service charge or stamp duty.
 - Receipt and due date stay; a loan past its due date stays overdue until renewed.
 - Paying the whole loan is refused (use Redemption). The scheme's minimum capital must remain.
 
 ## Renewal (`LoanRenewalService`)
-- Staff enter the full amount the customer pays (`amount`). Interest and charges, less any discount, are taken first and the rest reduces the loan. An empty amount pays only what is due; less than that is refused. Example: Rs. 600 due and Rs. 2,600 paid takes Rs. 2,000 off the loan. The API also accepts `principal_payment` on top of what is due instead.
+- Staff enter the full amount the customer pays (`amount`). Interest and charges, less any discount, are taken first and the rest reduces the loan. An empty amount pays only what is due; less than that never renews (on the screen, less than the interest is saved as a part payment instead). Example: Rs. 600 due and Rs. 2,600 paid takes Rs. 2,000 off the loan. The API also accepts `principal_payment` on top of what is due instead.
 - The old ticket closes as `renewed`; a linked ticket opens with new numbers and due date.
 - The old ticket's version determines whether interest restarts, even on a scheme change. Ordinary tickets carry forward the original start and months paid through renewal. Early-rate tickets restart on the renewal date with zero months paid, using the new version's rates on the remaining principal.
 - In the example above, renewal on 15 January costs 1% interest. The new ticket costs 1% through 22 January, 4% from 23 January through 15 February and 5% from 16 through 22 February. Renewal on 25 January costs 4% and the new ticket costs 1% through 1 February. Redeeming on the renewal day incurs interest again on the new ticket.

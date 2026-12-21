@@ -65,6 +65,7 @@ abstract class TicketActionSupport
                 'status' => $t->status,
                 'principal_current' => (string) $t->principal_current,
                 'interest_months_paid' => $t->interest_months_paid,
+                'interest_part_paid' => (string) $t->interest_part_paid,
                 'letter_charges_paid' => (string) $t->letter_charges_paid,
                 'arrears_stage' => $t->arrears_stage,
                 'forfeit_queued_at' => $t->forfeit_queued_at?->toDateTimeString(),

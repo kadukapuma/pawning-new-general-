@@ -113,7 +113,6 @@ it('takes a payment without changing the receipt or due date', function () {
     $t = loan();
     moveTo('2027-02-15');
 
-    api_('POST', "/loans/{$t->id}/payment", ['amount' => 3999])->assertStatus(422)->assertJsonValidationErrors('amount');
     api_('POST', "/loans/{$t->id}/payment", ['amount' => 104000])->assertStatus(422)->assertJsonValidationErrors('amount');
     api_('POST', "/loans/{$t->id}/payment", ['amount' => 4000])->assertCreated();
     expect((string) $t->fresh()->principal_current)->toBe('100000.00');
@@ -440,7 +439,7 @@ it('requires renewal even after the early months and respects blocks', function 
         api_('PUT', "/pawn-tickets/{$t->id}/block", ['blocked' => true, 'reason' => 'Check identity'])->assertOk();
     }
     api_('GET', "/loans/{$early->id}/renewal/quote")->assertUnprocessable()->assertJsonValidationErrors('ticket');
-    api_('GET', "/loans/{$early->id}/payment/quote")->assertUnprocessable()->assertSee('Renew');
+    api_('GET', "/loans/{$early->id}/payment/quote?amount=15000")->assertOk()->assertJsonPath('data.renewal_required', true);
     api_('POST', "/loans/{$early->id}/payment", ['amount' => 15000])->assertUnprocessable()->assertSee('Renew');
     api_('POST', "/loans/{$regular->id}/payment", ['amount' => 15000])->assertCreated();
     assertLedgerBalanced();
@@ -481,7 +480,7 @@ it('quotes configured months independently and restarts with month one after ren
     $old = loan($body);
     assertLedgerBalanced();
     moveTo('2027-02-14');
-    api_('GET', "/loans/{$old->id}/payment/quote")->assertUnprocessable()->assertSee('Renew');
+    api_('GET', "/loans/{$old->id}/payment/quote?amount=600")->assertOk()->assertJsonPath('data.renewal_required', true);
     api_('GET', "/loans/{$old->id}/redemption/quote")->assertOk()
         ->assertJsonPath('data.statement.early_rate', '2.0000')->assertJsonPath('data.statement.early_until', '2027-02-14');
     api_('POST', "/loans/{$old->id}/renewal", ['scheme_id' => $id, 'months' => 4, 'principal_payment' => 2000])
@@ -569,7 +568,7 @@ it('keeps a loan in its type after a part payment when only smaller loans have a
     ], 'TYPES');
     $small = loan(['scheme_id' => $scheme->id, 'amount' => 9000]);
     $large = loan(['scheme_id' => $scheme->id, 'amount' => 15000]);
-    api_('GET', "/loans/{$small->id}/payment/quote")->assertUnprocessable()->assertSee('Renew');
+    api_('POST', "/loans/{$small->id}/payment", ['amount' => 1000])->assertUnprocessable()->assertSee('Renew');
     api_('POST', "/loans/{$large->id}/payment", ['amount' => 7750])->assertCreated();
     assertLedgerBalanced();
     moveTo('2027-02-12');
@@ -608,5 +607,75 @@ it('stores the selected rate for opening tickets and loans completed after appro
     api_('POST', "/loan-approvals/{$id}/approve", [], $this->approver)->assertOk();
     $issued = api_('POST', "/loan-approvals/{$id}/complete")->assertCreated()->json('data.ticket_id');
     expect(PawnTicket::findOrFail($issued)->monthly_interest_rate)->toBe('5.0000');
+    assertLedgerBalanced();
+});
+
+it('saves less than the interest as a part payment towards it', function () {
+    $t = loan();
+    moveTo('2027-02-15');                 // 4,000 due
+    $start = state($t);
+    $pay = fn (array $body) => api_('POST', "/loans/{$t->id}/payment", $body);
+
+    $pay(['amount' => 3000, 'discount' => 100])->assertUnprocessable()->assertJsonValidationErrors('discount');
+    api_('GET', "/loans/{$t->id}/payment/quote?amount=3000")->assertOk()->assertJsonPath('data.is_part', true)
+        ->assertJsonPath('data.interest_left', '1000.00')->assertJsonPath('data.new_principal', '100000.00');
+    $pay(['amount' => 3000])->assertCreated()->assertJsonPath('data.interest_due', '4000.00')
+        ->assertJsonPath('data.interest_paid', '3000.00')->assertJsonPath('data.principal_paid', '0.00');
+    $f = $t->fresh();
+    expect($f->status)->toBe('active')->and($f->receipt_no)->toBe($t->receipt_no)
+        ->and($f->maturity_date->toDateString())->toBe('2027-07-10')
+        ->and($f->principal_current)->toBe('100000.00')->and($f->interest_months_paid)->toBe(0)
+        ->and(PawnTicket::count())->toBe(1);
+    api_('GET', '/reports/part_payments?from=2027-01-01&to=2027-12-31')->assertOk()->assertJsonPath('data.rows.0.interest_paid', '3000.00');
+
+    api_('POST', "/loans/{$t->id}/reverse", ['reason' => 'Mistake'])->assertOk();
+    expect(state($t))->toBe($start);
+
+    $pay(['amount' => 3000])->assertCreated();
+    $pay(['amount' => 1000])->assertCreated();
+    expect($t->fresh()->interest_months_paid)->toBe(2)->and($t->fresh()->interest_part_paid)->toBe('0.00')
+        ->and(ticketBalance($t->id, 'interest_income'))->toBe('-4000.00');
+    moveTo('2027-03-11');
+    expect(api_('GET', "/pawn-tickets/{$t->id}")->json('data.statement.interest'))->toBe('2000.00');
+    assertLedgerBalanced();
+});
+
+it('does not renew an early-rate loan on a part payment and collects the rest later', function (string $action) {
+    $scheme = earlyScheme();
+    $t = loan(['scheme_id' => $scheme->id, 'amount' => 10000]);
+    moveTo('2027-01-15');                 // 100 due at the early rate
+    api_('POST', "/loans/{$t->id}/payment", ['amount' => 100])->assertUnprocessable()->assertSee('Renew');
+    api_('POST', "/loans/{$t->id}/payment", ['amount' => 50])->assertCreated();
+    expect($t->fresh()->status)->toBe('active')->and(PawnTicket::count())->toBe(1);
+
+    moveTo('2027-01-20');                 // full rate now: 400 less 50
+    if ($action === 'redeem') {
+        api_('POST', "/loans/{$t->id}/redemption")->assertCreated()->assertJsonPath('data.cash_received', '10350.00');
+    } else {
+        api_('POST', "/loans/{$t->id}/renewal", ['scheme_id' => $scheme->id, 'months' => 3])->assertCreated()->assertJsonPath('data.cash_received', '350.00');
+        $new = PawnTicket::where('renewed_from_id', $t->id)->firstOrFail();
+        expect($new->interest_part_paid)->toBe('0.00')->and($new->principal_current)->toBe('10000.00');
+    }
+    expect(ticketBalance($t->id, 'interest_income'))->toBe('-400.00');
+    assertLedgerBalanced();
+})->with(['redeem', 'renew']);
+
+it('takes postage before interest and keeps a queued loan in the forfeit queue', function () {
+    $t = loan(['months' => 1]);
+    moveTo('2027-02-15');
+    api_('POST', '/arrears/letters/issue', ['letter_no' => 1, 'ticket_ids' => [$t->id]])->assertSuccessful();
+    $t->update(['forfeit_queued_at' => now(), 'arrears_stage' => 'forfeit_queued']);
+    $promise = \App\Domain\Forfeit\Models\ForfeitPromise::create(['pawn_ticket_id' => $t->id, 'cycle_no' => 1,
+        'promise_date' => '2027-02-20', 'status' => 'pending', 'created_by' => $this->cashier->id, 'updated_by' => $this->cashier->id]);
+
+    api_('POST', "/loans/{$t->id}/payment", ['amount' => 100])->assertCreated()
+        ->assertJsonPath('data.postage_charge', '100.00')->assertJsonPath('data.interest_paid', '0.00');
+    api_('POST', "/loans/{$t->id}/payment", ['amount' => 1050])->assertCreated()
+        ->assertJsonPath('data.postage_charge', '50.00')->assertJsonPath('data.interest_paid', '1000.00');
+    expect($t->fresh()->forfeit_queued_at)->not->toBeNull()->and($t->fresh()->arrears_stage)->toBe('forfeit_queued')
+        ->and($promise->fresh()->status)->toBe('pending');
+
+    api_('POST', "/loans/{$t->id}/payment", ['amount' => 3000])->assertCreated();
+    expect($t->fresh()->forfeit_queued_at)->toBeNull()->and($promise->fresh()->status)->toBe('kept');
     assertLedgerBalanced();
 });

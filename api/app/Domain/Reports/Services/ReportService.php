@@ -204,7 +204,7 @@ class ReportService
     private function partPayments(?int $b, string $f, string $t): array
     {
         return $this->txnReport($b, $f, $t, 'part_payment', [
-            ['principal_before', 'Capital before', 'money'], ['interest_due', 'Interest', 'money'], ['postage_charge', 'Postage', 'money'],
+            ['principal_before', 'Capital before', 'money'], ['interest_paid', 'Interest', 'money'], ['postage_charge', 'Postage', 'money'],
             ['discount', 'Discount', 'money'], ['cash_received', 'Received', 'money'], ['principal_paid', 'Capital paid', 'money'],
             ['principal_after', 'Capital after', 'money'],
         ]);

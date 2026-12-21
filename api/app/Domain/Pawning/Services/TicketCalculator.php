@@ -70,6 +70,7 @@ class TicketCalculator
             serviceCharge: (string) $this->chargesVersion($t, $asOf)->service_charge,
             letterCharges: $this->letterCharges($t),
             letterChargesPaid: (string) $t->letter_charges_paid,
+            interestPartPaid: (string) $t->interest_part_paid,
         );
     }
 

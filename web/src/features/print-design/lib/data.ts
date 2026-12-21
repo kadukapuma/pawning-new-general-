@@ -64,6 +64,7 @@ export function receiptDoc(x: TicketTxn & { creator?: { name: string } }, t: Paw
   add('Stamp duty', x.stamp_duty)
   if (n(x.discount) > 0) lines.push({ label: 'Discount', amount: `− ${formatMoney(x.discount)}` })
   add('Interest paid', x.interest_paid, n(x.interest_paid) > 0 && x.type === 'part_payment')
+  add('Interest still due', n(x.interest_due) - n(x.interest_paid), x.type === 'part_payment' && n(x.interest_due) > n(x.interest_paid))
   add('Capital repaid', x.principal_paid)
   add('Added to capital', x.principal_added, n(x.principal_added) > 0 && x.type !== 'pawn')
   add('Cash received', x.cash_received)

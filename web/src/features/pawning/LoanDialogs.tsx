@@ -21,16 +21,42 @@ function Owed({ s }: { s: Statement }) {
     <>
       <Line label="Loan" value={formatMoney(s.principal)} />
       <Line label={m ? interestLabel(s) : `Interest (paid to ${s.interest_covers_to})`} value={formatMoney(s.interest)} />
+      {Number(s.interest_part_paid) > 0 && <Line label="Interest already part paid" value={formatMoney(s.interest_part_paid)} tone="muted" />}
       {Number(s.letter_charge) > 0 && <Line label="Letter postage" value={formatMoney(s.letter_charge)} />}
+    </>
+  )
+}
+
+/** What a payment below the interest due does. Postage is taken first, as in LoanPaymentService. */
+function PartPayment({ s, amount }: { s: Statement; amount: string }) {
+  const postage = Math.min(Number(amount), Number(s.letter_charge))
+  const interest = Number(amount) - postage
+  return (
+    <>
+      <p className="mt-4 mb-1 text-xs font-semibold text-muted-foreground uppercase">Part payment</p>
+      {postage > 0 && <Line label="Letter postage paid" value={formatMoney(postage)} />}
+      <Line label="Interest paid" value={formatMoney(interest)} tone="success" />
+      <Line label="Interest still due" value={formatMoney(Number(s.interest) - interest)} strong />
+      <Line label="Loan (no change)" value={formatMoney(s.principal)} tone="muted" />
+      <p className="mt-2 text-sm font-medium">This is less than the interest due, so the loan is not renewed. The receipt and due date stay the same.</p>
     </>
   )
 }
 
 /* ================================================================ Take payment */
 
-type PaymentQuote = { statement: Statement; due: string; principal_paid: string; new_principal: string; min_capital: string }
+type PaymentQuote = {
+  statement: Statement
+  due: string
+  /** Less than the interest due: saved towards the interest only. */
+  is_part: boolean
+  /** Early-rate loans: the interest is covered, so the loan must be renewed. */
+  renewal_required: boolean
+  principal_paid: string
+  new_principal: string
+}
 
-/** Interest and postage in full, then any part of the loan. Receipt and due date stay the same. */
+/** Interest and postage, then any part of the loan. Receipt and due date stay the same. */
 export function TakePaymentDialog({ ticket, open, onClose, onDone }: Common) {
   const { can } = useAuth()
   const [amount, setAmount] = useState('')
@@ -42,24 +68,26 @@ export function TakePaymentDialog({ ticket, open, onClose, onDone }: Common) {
   useEffect(() => { if (open) { setAmount(''); setDiscount(''); setRemarks(''); setErrors({}) } }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const q = quote.data
-  const short = !!q && Number(amount) > 0 && Number(amount) < Number(q.due)
+  const amountError = !q || !Number(amount) ? undefined
+    : q.renewal_required ? 'This covers the interest. Use “Take payment and renew”.'
+      : !q.is_part && Number(amount) < Number(q.due) ? `With a discount, at least ${formatMoney(q.due)} is needed.` : undefined
   return (
     <Dialog
       open={open}
       onClose={onClose}
       size="lg"
       title={`Take payment — ${ticket.receipt_no}`}
-      description={`The payment must cover the interest due; the rest reduces the loan. The due date stays ${ticket.maturity_date}.`}
+      description={`Interest is taken first; the rest reduces the loan. Less than the interest is saved as a part payment. The due date stays ${ticket.maturity_date}.`}
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>Cancel</Button>
-          <Button loading={saving} disabled={!q || !Number(amount) || short || quote.updating} onClick={() => submit({ amount, discount: discount || 0, remarks: remarks || null })}>Save & print</Button>
+          <Button loading={saving} disabled={!q || !Number(amount) || !!amountError || quote.updating} onClick={() => submit({ amount, discount: discount || 0, remarks: remarks || null })}>Save & print</Button>
         </>
       }
     >
       <div className="grid gap-5 md:grid-cols-2">
         <div className="space-y-4">
-          <Field label="Amount paid (Rs.)" required error={errors.amount ?? (short ? `At least ${formatMoney(q.due)} is needed for what is due.` : undefined)}>
+          <Field label="Amount paid (Rs.)" required error={errors.amount ?? amountError}>
             <Input type="number" min={0} value={amount} onChange={(e) => setAmount(e.target.value)} autoFocus className="text-lg font-semibold" />
           </Field>
           {can('pawn.discount') && (
@@ -78,8 +106,9 @@ export function TakePaymentDialog({ ticket, open, onClose, onDone }: Common) {
             <>
               <p className="mb-1 text-xs font-semibold text-muted-foreground uppercase">Owed today</p>
               <Owed s={q.statement} />
-              <Line label="Must be paid now" value={formatMoney(q.due)} strong />
-              {Number(amount) > 0 && !short && (
+              <Line label="Interest due in full" value={formatMoney(q.due)} strong />
+              {q.is_part && <PartPayment s={q.statement} amount={amount} />}
+              {Number(amount) > 0 && !q.is_part && !amountError && (
                 <>
                   <p className="mt-4 mb-1 text-xs font-semibold text-muted-foreground uppercase">This payment</p>
                   <Line label="Loan repaid" value={formatMoney(q.principal_paid)} tone="success" />
@@ -113,7 +142,7 @@ type RenewalQuote = {
   approval_reasons: string[]
 }
 
-/** The customer pays what is due; this ticket closes and a linked ticket opens. */
+/** The customer pays what is due; this ticket closes and a linked ticket opens. Less than the interest is saved as a part payment instead. */
 export function RenewLoanDialog({ ticket, open, onClose, onDone }: Common) {
   const { can } = useAuth()
   const navigate = useNavigate()
@@ -133,6 +162,8 @@ export function RenewLoanDialog({ ticket, open, onClose, onDone }: Common) {
     open,
   )
 
+  const part = useSubmit(`/api/v1/loans/${ticket.id}/payment`, ticket, onDone, 'Part payment saved. The loan was not renewed.')
+
   // Start with the loan's own scheme and term. It stays available after the scheme was turned off.
   useEffect(() => {
     if (!open) return
@@ -142,10 +173,14 @@ export function RenewLoanDialog({ ticket, open, onClose, onDone }: Common) {
     setPayment('')
     setDiscount('')
     setErrors({})
+    part.setErrors({})
   }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const q = quote.data
-  const short = !!q && !!payment && Number(payment) < Number(q.due)
+  const cents = (v: string) => Math.round(Number(v) * 100)
+  const isPart = !!q && can('pawn.part_payment') && Number(payment) > 0 && !Number(discount)
+    && cents(payment) < cents(q.statement.interest) + cents(q.statement.letter_charge)
+  const short = !!q && !isPart && !!payment && Number(payment) < Number(q.due)
   const paysAll = !!q && Number(q.new_principal) <= 0
   const amountError = short ? `At least ${formatMoney(q.due)} is needed for the interest and charges.` : paysAll ? 'This pays the whole loan. Use Redeem instead.' : undefined
   const isSilver = q?.is_silver ?? ticket.scheme?.metal === 'silver'
@@ -184,17 +219,19 @@ export function RenewLoanDialog({ ticket, open, onClose, onDone }: Common) {
       onClose={onClose}
       size="xl"
       title={`Take payment and renew — ${ticket.receipt_no}`}
-      description="The customer pays the interest due and, if they wish, part of the loan. This receipt closes and a new one opens for the rest. The articles stay here."
+      description="The customer pays the interest due and, if they wish, part of the loan. This receipt closes and a new one opens for the rest. Less than the interest is saved as a part payment, without renewing."
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>Cancel</Button>
-          <Button loading={saving} disabled={!scheme || !q?.new_rate_range || !!amountError || quote.updating} onClick={submit}>{q?.approval_reasons.length ? 'Send for approval' : 'Renew & print'}</Button>
+          {isPart ? (
+            <Button loading={part.saving} disabled={quote.updating} onClick={() => part.submit({ amount: payment })}>Save part payment & print</Button>
+          ) : <Button loading={saving} disabled={!scheme || !q?.new_rate_range || !!amountError || quote.updating} onClick={submit}>{q?.approval_reasons.length ? 'Send for approval' : 'Renew & print'}</Button>}
         </>
       }
     >
       <div className="grid gap-5 md:grid-cols-2">
         <div className="space-y-4">
-          <Field label="Amount the customer pays (Rs.)" error={errors.amount ?? amountError} hint="Interest and charges are taken first. The rest reduces the loan. Leave empty to pay only what is due.">
+          <Field label="Amount the customer pays (Rs.)" error={(isPart ? part.errors.amount : errors.amount) ?? amountError} hint="Interest and charges are taken first. The rest reduces the loan. Leave empty to pay only what is due.">
             <Input type="number" min={0} step="any" value={payment} placeholder={q?.due} onChange={(e) => setPayment(e.target.value)} autoFocus className="text-lg font-semibold" />
           </Field>
           {can('pawn.discount') && (
@@ -202,24 +239,25 @@ export function RenewLoanDialog({ ticket, open, onClose, onDone }: Common) {
               <Input type="number" min={0} value={discount} onChange={(e) => setDiscount(e.target.value)} />
             </Field>
           )}
-          <SchemePicker
+          {!isPart && <SchemePicker
             schemes={schemes.filter((s) => (s.metal === 'silver') === isSilver)}
             isSilver={isSilver}
             value={scheme}
             error={errors.scheme_id}
             onChange={(id, max) => { setScheme(id); if (Number(months) > max) setMonths(String(max)) }}
-          />
-          <Field label="New term (months)" error={errors.months}>
+          />}
+          {!isPart && <Field label="New term (months)" error={errors.months}>
             <Select value={months} onChange={(e) => setMonths(e.target.value)} disabled={!scheme}>
               {Array.from({ length: maxTerm }, (_, i) => i + 1).map((m) => <option key={m} value={m}>{m}</option>)}
             </Select>
-          </Field>
+          </Field>}
         </div>
         <div className="rounded-lg bg-secondary/50 p-4">
           {quote.isError ? <p role="alert" className="text-sm text-destructive">{errorMessage(quote.error)}</p> : !q ? <Spinner /> : (
             <>
               <p className="mb-1 text-xs font-semibold text-muted-foreground uppercase">Owed today</p>
               <Owed s={q.statement} />
+              {isPart ? <PartPayment s={q.statement} amount={payment} /> : <>
               {Number(q.statement.service_charge) > 0 && <Line label="Service charge" value={formatMoney(q.statement.service_charge)} />}
               {Number(q.stamp_duty) > 0 && <Line label="Stamp duty" value={formatMoney(q.stamp_duty)} />}
               {Number(discount) > 0 && <Line label="Discount" value={`− ${formatMoney(discount)}`} tone="success" />}
@@ -252,6 +290,7 @@ export function RenewLoanDialog({ ticket, open, onClose, onDone }: Common) {
                   {r}. A second person must approve.
                 </p>
               ))}
+              </>}
               </>}
             </>
           )}

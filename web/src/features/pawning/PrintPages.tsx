@@ -151,6 +151,7 @@ export function TransactionPrintPage() {
               {n(x.stamp_duty) > 0 && <KV k="Stamp duty" v={formatMoney(x.stamp_duty)} />}
               {n(x.discount) > 0 && <KV k="Discount" v={`− ${formatMoney(x.discount)}`} />}
               {n(x.interest_paid) > 0 && x.type === 'part_payment' && <KV k="Interest paid" v={formatMoney(x.interest_paid)} />}
+              {x.type === 'part_payment' && n(x.interest_due) > n(x.interest_paid) && <KV k="Interest still due" v={formatMoney(n(x.interest_due) - n(x.interest_paid))} />}
               {n(x.principal_paid) > 0 && <KV k="Capital repaid" v={formatMoney(x.principal_paid)} />}
               {n(x.principal_added) > 0 && x.type !== 'pawn' && <KV k="Added to capital" v={formatMoney(x.principal_added)} />}
               {n(x.cash_received) > 0 && <KV k="Cash received" v={formatMoney(x.cash_received)} bold />}

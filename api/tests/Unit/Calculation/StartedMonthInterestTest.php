@@ -87,3 +87,12 @@ it('selects by elapsed month even with gaps and prior payments', function () {
         ->and($at('2027-04-03', 3)->interest)->toBe('0.00')
         ->and($at('2027-04-04')->interest)->toBe('1200.00');
 });
+
+it('takes part paid interest off what is due, never below zero', function () {
+    $at = fn (string $date, $part) => TicketStatement::startedMonths('10000', '2027-01-10', $date, '4', 0,
+        earlyDays: 7, earlyMonths: 2, earlyRate: '1', interestPartPaid: $part);
+    expect($at('2027-01-17', 50)->interest)->toBe('50.00')
+        ->and($at('2027-01-18', 50)->interest)->toBe('350.00')
+        ->and($at('2027-01-18', 50)->redemptionTotal)->toBe('10350.00')
+        ->and($at('2027-01-17', 150)->interest)->toBe('0.00');
+});
