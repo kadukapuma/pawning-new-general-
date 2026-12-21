@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Ban, Banknote, Lock, MessageSquare, Printer, RefreshCw, Undo2, Unlock, Wallet } from 'lucide-react'
+import { ArrowLeft, Banknote, Lock, MessageSquare, Printer, RefreshCw, Undo2, Unlock, Wallet } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
@@ -7,13 +7,13 @@ import { Badge, Button, Card, Input, Spinner, Table, Td, Th } from '@/components
 import { useAuth } from '@/features/auth/AuthProvider'
 import { api, errorMessage } from '@/lib/api'
 import { formatMoney } from '@/lib/utils'
-import { PartPaymentDialog, ReasonDialog, RedemptionDialog, RenewalDialog } from './ActionDialogs'
+import { ReasonDialog, RedemptionDialog } from './ActionDialogs'
 import { DayNotOpenNotice } from './dayOpening'
-import { RenewLoanDialog, TakePaymentDialog } from './NewProcessDialogs'
-import { LOAN_TYPES, itemStatusLabel, statusTone, txnLabel, type PawnTicket, type Statement } from './types'
+import { RenewLoanDialog, TakePaymentDialog } from './LoanDialogs'
+import { itemStatusLabel, statusTone, txnLabel, type PawnTicket, type Statement } from './types'
 import { openPrintPreview } from '@/lib/print'
 
-type DialogName = 'part-payment' | 'renewal' | 'redeem' | 'block' | 'unblock' | 'cancel' | 'reverse' | null
+type DialogName = 'part-payment' | 'renewal' | 'redeem' | 'block' | 'unblock' | 'reverse' | null
 
 const SMS_SLIP_TYPES = ['pawn', 'part_payment', 'renewal', 'redemption']
 
@@ -49,9 +49,7 @@ export function TicketDetailPage() {
   const t = ticket.data
   const s = asOf && projected.data ? projected.data : t.statement
   const active = t.status === 'active'
-  // The ticket's own type decides the rules, whatever schemes are active now.
-  const isNew = t.loan_process === 'new'
-  const canReverse = isNew && can('pawn.reverse') && ['active', 'redeemed', 'renewed'].includes(t.status)
+  const canReverse = can('pawn.reverse') && ['active', 'redeemed', 'renewed'].includes(t.status)
   const reversedIds = new Set(t.transactions?.map((x) => x.reversal_of_id))
 
   const done = (txnId: number) => {
@@ -80,7 +78,6 @@ export function TicketDetailPage() {
             <h1 className="text-2xl font-semibold tracking-tight">Ticket {t.receipt_no}</h1>
             <Badge tone={statusTone(t.status)}>{t.status}</Badge>
             <Badge tone="primary">Scheme {t.scheme?.code}</Badge>
-            <Badge>{LOAN_TYPES[t.loan_process].short}</Badge>
             {t.is_opening && <Badge>opening · old {t.legacy_receipt_no}</Badge>}
             {t.is_blocked && <Badge tone="danger">blocked</Badge>}
             {t.is_overdue && <Badge tone="danger">overdue</Badge>}
@@ -94,7 +91,7 @@ export function TicketDetailPage() {
           {t.is_blocked && <p className="mt-1 text-sm text-destructive">Blocked: {t.block_reason}</p>}
         </div>
         <div className="flex flex-wrap gap-2">
-          {active && can('pawn.part_payment') && <Button onClick={() => setDialog('part-payment')}><Wallet className="size-4" /> {isNew ? 'Take payment' : 'Part payment'}</Button>}
+          {active && can('pawn.part_payment') && <Button onClick={() => setDialog('part-payment')}><Wallet className="size-4" /> Take payment</Button>}
           {active && can('pawn.renew') && <Button variant="secondary" disabled={t.is_blocked} onClick={() => setDialog('renewal')}><RefreshCw className="size-4" /> Renew</Button>}
           {active && can('pawn.redeem') && <Button variant="accent" disabled={t.is_blocked} onClick={() => setDialog('redeem')}><Banknote className="size-4" /> Redeem</Button>}
           <Button variant="secondary" onClick={() => openPrintPreview(`/print/ticket/${t.id}`, `Pawn ticket ${t.receipt_no}`)}><Printer className="size-4" /> Print ticket</Button>
@@ -104,13 +101,10 @@ export function TicketDetailPage() {
               : <Button variant="ghost" onClick={() => setDialog('block')}><Lock className="size-4" /> Block</Button>
           )}
           {canReverse && <Button variant="ghost" className="text-destructive" onClick={() => setDialog('reverse')}><Undo2 className="size-4" /> Reverse last</Button>}
-          {active && !isNew && can('pawn.cancel') && (t.transactions?.length ?? 0) === 1 && new Date(t.created_at).toDateString() === new Date().toDateString() && (
-            <Button variant="ghost" className="text-destructive" onClick={() => setDialog('cancel')}><Ban className="size-4" /> Cancel</Button>
-          )}
         </div>
       </div>
 
-      {isNew && active && <DayNotOpenNotice />}
+      {active && <DayNotOpenNotice />}
 
       <div className="grid gap-4 lg:grid-cols-3">
         <Card className="p-5 lg:col-span-1">
@@ -122,7 +116,7 @@ export function TicketDetailPage() {
             <dl className="space-y-1 text-sm">
               <Row label="As of">{s.calculation_date} ({s.days} day{s.days === 1 ? '' : 's'})</Row>
               <Row label="Capital">{formatMoney(s.principal)}</Row>
-              <Row label={s.months_due != null ? `Interest (${s.months_due} month${s.months_due === 1 ? '' : 's'})` : 'Interest'}>{formatMoney(s.interest)}</Row>
+              <Row label={`Interest (${s.months_due} month${s.months_due === 1 ? '' : 's'})`}>{formatMoney(s.interest)}</Row>
               <Row label="Service charge">{formatMoney(s.service_charge)}</Row>
               <Row label="Letter postage">{formatMoney(s.letter_charge)}</Row>
               <Row label="Arrears (excl. capital)">{formatMoney(s.arrears_total)}</Row>
@@ -151,8 +145,8 @@ export function TicketDetailPage() {
           <dl className="space-y-1 text-sm">
             <Row label="Original loan">{formatMoney(t.principal_original)}</Row>
             <Row label="Current capital">{formatMoney(t.principal_current)}</Row>
-            <Row label={isNew ? 'Interest counted from' : 'Interest period from'}>{t.cycle_start_date}</Row>
-            {isNew && active && t.statement?.months_due === 0 && <Row label="Interest paid to">{t.statement.interest_covers_to}</Row>}
+            <Row label="Interest counted from">{t.cycle_start_date}</Row>
+            {active && t.statement?.months_due === 0 && <Row label="Interest paid to">{t.statement.interest_covers_to}</Row>}
             <Row label="Maturity">{t.maturity_date} ({t.valid_months} mo)</Row>
             <Row label="Rate">{Number(t.monthly_interest_rate)}% / month</Row>
             <Row label="Article value">{formatMoney(t.assessed_value)}</Row>
@@ -172,7 +166,7 @@ export function TicketDetailPage() {
                 <Td className="text-right tabular-nums">{Number(i.net_weight).toFixed(3)}</Td>
                 <Td className="text-right tabular-nums">{i.density_reading != null ? Number(i.density_reading) : <span className="text-muted-foreground">—</span>}</Td>
                 <Td className="text-right tabular-nums">{formatMoney(i.assessed_value)}</Td>
-                <Td><Badge>{itemStatusLabel(t, i.status)}</Badge></Td>
+                <Td><Badge>{itemStatusLabel(i.status)}</Badge></Td>
               </tr>
             ))}
           </tbody>
@@ -230,7 +224,7 @@ export function TicketDetailPage() {
           open={dialog === 'reverse'}
           onClose={() => setDialog(null)}
           title="Reverse the last transaction"
-          description="For a mistake. The last pawn, payment, renewal or redemption of this loan is undone and its cash entry is reversed today. Reversing a renewal cancels the new receipt and reopens the old one. Both entries stay in the history."
+          description="For a mistake. The last pawn, opening entry, payment, renewal or redemption of this loan is undone and its cash entry is reversed today. Reversing a renewal cancels the new receipt and reopens the old one. Both entries stay in the history."
           confirmLabel="Reverse"
           danger
           onConfirm={async (reason) => {
@@ -249,17 +243,8 @@ export function TicketDetailPage() {
 
       {active && (
         <>
-          {isNew ? (
-            <>
-              <TakePaymentDialog ticket={t} open={dialog === 'part-payment'} onClose={() => setDialog(null)} onDone={done} />
-              <RenewLoanDialog ticket={t} open={dialog === 'renewal'} onClose={() => setDialog(null)} onDone={done} />
-            </>
-          ) : (
-            <>
-              <PartPaymentDialog ticket={t} open={dialog === 'part-payment'} onClose={() => setDialog(null)} onDone={done} />
-              <RenewalDialog ticket={t} open={dialog === 'renewal'} onClose={() => setDialog(null)} onDone={done} />
-            </>
-          )}
+          <TakePaymentDialog ticket={t} open={dialog === 'part-payment'} onClose={() => setDialog(null)} onDone={done} />
+          <RenewLoanDialog ticket={t} open={dialog === 'renewal'} onClose={() => setDialog(null)} onDone={done} />
           <RedemptionDialog ticket={t} open={dialog === 'redeem'} onClose={() => setDialog(null)} onDone={done} />
           <ReasonDialog
             open={dialog === 'block' || dialog === 'unblock'}
@@ -274,23 +259,6 @@ export function TicketDetailPage() {
                 toast.success(dialog === 'block' ? 'Ticket blocked' : 'Ticket unblocked')
                 setDialog(null)
                 refresh()
-              } catch (e) { toast.error(errorMessage(e)) }
-            }}
-          />
-          <ReasonDialog
-            open={dialog === 'cancel'}
-            onClose={() => setDialog(null)}
-            title="Cancel ticket"
-            description="Only for a pawn entered in error today. The cash entry is reversed and the ticket is kept as cancelled."
-            confirmLabel="Cancel ticket"
-            danger
-            onConfirm={async (reason) => {
-              try {
-                await api.post(`/api/v1/pawn-tickets/${t.id}/cancel`, { reason })
-                toast.success('Ticket cancelled')
-                setDialog(null)
-                refresh()
-                navigate(`/pawning/tickets/${t.id}`)
               } catch (e) { toast.error(errorMessage(e)) }
             }}
           />

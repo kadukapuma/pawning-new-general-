@@ -1,4 +1,4 @@
-/** What each Sampath document can print: its fields, its tables, and sample values for the designer preview. */
+/** What each document can print: its fields, its tables, and sample values for the designer preview. */
 import { A4, A5, type PrintSize } from './paper'
 import type { DesignDocumentKey, DocData, TableColumn, TableRow } from './types'
 
@@ -29,10 +29,10 @@ const f = (key: string, label: string, sample: string): FieldInfo => ({ key, lab
 const col = (key: string, label: string, width: number, align: 'left' | 'center' | 'right' = 'left') => ({ key, label, width, align })
 
 const COMMON: FieldInfo[] = [
-  f('company.name', 'Company name', 'Sampath Pawning (Pvt) Ltd'),
+  f('company.name', 'Company name', 'Pushpa Pawning (Pvt) Ltd'),
   f('company.address', 'Company address', 'No. 25, Main Street, Balangoda'),
   f('company.phone', 'Company phone', '045 228 7000'),
-  f('company.email', 'Company email', 'info@sampathpawning.lk'),
+  f('company.email', 'Company email', 'info@pushpapawning.lk'),
   f('company.receipt_footer', 'Receipt footer (Company settings)', 'Articles not redeemed within the term may be forfeited.'),
   f('branch.name', 'Branch name', 'Balangoda'),
   f('branch.phone', 'Branch phone', '045 228 7001'),

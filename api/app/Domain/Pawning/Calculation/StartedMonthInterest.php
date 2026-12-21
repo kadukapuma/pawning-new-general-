@@ -6,7 +6,7 @@ use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 
 /**
- * Interest of the new loan process: every started calendar month in full.
+ * Loan interest: every started calendar month in full.
  *
  * Pawned 10 January: up to and including 10 February = 1 month, 11 February
  * to 10 March = 2 months. The first month is always due. Months are counted
@@ -14,6 +14,15 @@ use Carbon\CarbonInterface;
  */
 final class StartedMonthInterest
 {
+    /** Days are inclusive: the start date is day 1. A date before it is 0 days. */
+    public static function days(CarbonInterface|string $start, CarbonInterface|string $asOf): int
+    {
+        $start = CarbonImmutable::parse($start)->startOfDay();
+        $end = CarbonImmutable::parse($asOf)->startOfDay();
+
+        return max(0, (int) $start->diffInDays($end, false) + 1);
+    }
+
     public static function monthsElapsed(CarbonInterface|string $start, CarbonInterface|string $asOf): int
     {
         $start = CarbonImmutable::parse($start)->startOfDay();

@@ -61,7 +61,7 @@ class TemplateRenderer
     public function sample(): array
     {
         return [
-            'customer_name' => 'Mr Kamal Silva', 'first_name' => 'Kamal', 'company' => 'Sampath Pawning Center',
+            'customer_name' => 'Mr Kamal Silva', 'first_name' => 'Kamal', 'company' => 'Pushpa Pawning',
             'branch' => 'Balangoda', 'branch_phone' => '0452288151', 'receipt_no' => 'R000123', 'txn_no' => 'T000456',
             'date' => today()->toDateString(), 'maturity_date' => today()->addMonth()->toDateString(),
             'capital' => '40,000.00', 'interest' => '1,000.00', 'arrears' => '1,150.00', 'total_due' => '41,150.00',

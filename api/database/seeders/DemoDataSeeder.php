@@ -5,6 +5,7 @@ namespace Database\Seeders;
 use App\Domain\Accounting\Models\Account;
 use App\Domain\Accounting\Services\AccountBalances;
 use App\Domain\Accounting\Services\CashBookService;
+use App\Domain\Accounting\Services\DayOpeningService;
 use App\Domain\Accounting\Services\JournalLineData;
 use App\Domain\Accounting\Services\LedgerPoster;
 use App\Domain\Accounting\Services\VoucherService;
@@ -22,11 +23,15 @@ use App\Domain\Masters\Models\ArticleCategory;
 use App\Domain\Masters\Models\ArticleCondition;
 use App\Domain\Masters\Models\ArticleType;
 use App\Domain\Masters\Models\Karat;
+use App\Domain\Masters\Models\PawnScheme;
+use App\Domain\Masters\Services\SchemeVersionService;
 use App\Domain\Pawning\Models\PawnTicket;
-use App\Domain\Pawning\Services\PartPaymentService;
+use App\Domain\Pawning\Services\ItemValuer;
+use App\Domain\Pawning\Services\LoanPaymentService;
+use App\Domain\Pawning\Services\LoanRenewalService;
+use App\Domain\Pawning\Services\LoanService;
 use App\Domain\Pawning\Services\PawnService;
 use App\Domain\Pawning\Services\RedemptionService;
-use App\Domain\Pawning\Services\RenewalService;
 use App\Domain\Pawning\Services\TicketAdminService;
 use App\Domain\Sales\Services\SalesService;
 use App\Models\User;
@@ -46,7 +51,7 @@ use RuntimeException;
  *   php artisan db:seed --class=DemoDataSeeder
  *
  * Runs only with APP_ENV=local on an empty pawn book. Re-run from scratch with
- * `php artisan migrate:fresh --seed && php artisan db:seed --class=DemoDataSeeder`.
+ * `php artisan migrate --seed && php artisan db:seed --class=DemoDataSeeder`, on a new, empty database.
  */
 class DemoDataSeeder extends Seeder
 {
@@ -68,6 +73,9 @@ class DemoDataSeeder extends Seeder
 
     private const KARATS = ['B4' => 6, 'B3' => 8, 'B2' => 10, 'B1' => 12, 'B0' => 12, 'A9' => 12, 'A8' => 10, 'A7' => 8, 'A6' => 6, 'A5' => 5, 'A4' => 4, 'A3' => 3, 'A2' => 2, 'A1' => 1, 'A0' => 1];
 
+    /** Demo schemes. The rates are made up. @var array{gold: int, silver: int} scheme ids */
+    private array $schemes;
+
     private array $stats = [];
 
     private array $nics = [];
@@ -81,7 +89,7 @@ class DemoDataSeeder extends Seeder
             throw new RuntimeException('Refusing to add demo data to database '.DB::connection()->getDatabaseName().'.');
         }
         if (PawnTicket::withoutBranchScope()->exists()) {
-            throw new RuntimeException('Pawn tickets already exist. Run `php artisan migrate:fresh --seed` first for a clean demo.');
+            throw new RuntimeException('Pawn tickets already exist. Use a new, empty database for demo data.');
         }
 
         mt_srand(20261118);   // same data every run
@@ -93,12 +101,14 @@ class DemoDataSeeder extends Seeder
 
         $this->at($start->setTime(8, 0));
         $this->setupBanks($branches, $staff);
+        $this->setupSchemes($branches);
         foreach ($branches as $b) {
             $this->as($staff[$b->code]['manager'], $b);
             app(LedgerPoster::class)->post([
                 JournalLineData::debit('cash', '3000000', 'Opening cash float'),
                 JournalLineData::credit('head_office_current', '3000000', 'Opening cash float'),
             ], 'Opening cash float from head office', $start->toDateString());
+            app(DayOpeningService::class)->open();
             $this->customers($b, 45);
             $this->openingTickets($b, 8, $start);
         }
@@ -129,7 +139,10 @@ class DemoDataSeeder extends Seeder
             return;                   // closed on Sundays
         }
 
-        // Morning: cashier serves customers.
+        // Morning: the manager opens the day, then the cashier serves customers.
+        $this->at($day->setTime(8, 30));
+        $this->as($staff['manager'], $b);
+        app(DayOpeningService::class)->open();
         $this->at($day->setTime(9, 30));
         $this->as($staff['cashier'], $b);
 
@@ -225,12 +238,11 @@ class DemoDataSeeder extends Seeder
         }
 
         $this->try('pawns', function () use ($customer, $items) {
-            $pawn = app(PawnService::class);
-            $value = (float) $pawn->quote($items)['assessed_value'];
-            $amount = max(1000, floor($value * mt_rand(40, 80) / 100 / 100) * 100);
-            $maxTerm = $pawn->quote($items, (string) $amount)['max_term'];
-            $months = max(1, min($maxTerm, [1, 1, 2, 3, 3, 6][mt_rand(0, 5)]));
-            $pawn->create(['customer_id' => $customer->id, 'items' => $items, 'amount' => $amount, 'months' => $months]);
+            $schemeId = $this->schemeFor($items);
+            $max = (float) app(LoanService::class)->quote($items, $schemeId, null)['max_loan'];
+            $amount = max(100, floor($max * mt_rand(50, 100) / 100 / 100) * 100);
+            app(LoanService::class)->create(['customer_id' => $customer->id, 'items' => $items, 'scheme_id' => $schemeId,
+                'amount' => $amount, 'months' => [1, 1, 2, 3, 3, 6][mt_rand(0, 5)]]);
         });
     }
 
@@ -247,19 +259,16 @@ class DemoDataSeeder extends Seeder
             $this->try('redemptions', fn () => app(RedemptionService::class)->redeem($ticket->id, '0'));
         } elseif ($roll <= 80) {                             // part payment
             $this->try('part payments', function () use ($ticket) {
-                $quote = app(PartPaymentService::class)->quote($ticket, '0');
-                $interest = (float) $quote['statement']['interest'] + (float) $quote['statement']['letter_charge'];
-                $amount = round($interest + (float) $ticket->principal_current * mt_rand(5, 40) / 100, -2);
+                $quote = app(LoanPaymentService::class)->quote($ticket, '0');
+                $amount = ceil(((float) $quote['due'] + (float) $ticket->principal_current * mt_rand(5, 40) / 100) / 100) * 100;
 
-                return app(PartPaymentService::class)->pay($ticket->id, (string) max(500, $amount), '0', mt_rand(1, 3));
+                return app(LoanPaymentService::class)->pay($ticket->id, (string) $amount, '0');
             });
         } elseif ($roll <= 95) {                             // renewal
             $this->try('renewals', function () use ($ticket) {
-                $months = mt_rand(1, 3);
-                $limit = (float) (app(RenewalService::class)->quote($ticket, '0', '0', $months)['preview']['month_options'][$months] ?? 0);
-                $extra = $limit > 1000 && mt_rand(0, 1) ? floor($limit * mt_rand(10, 50) / 100 / 100) * 100 : 0;
+                $part = mt_rand(0, 1) ? floor((float) $ticket->principal_current * mt_rand(5, 30) / 100 / 100) * 100 : 0;
 
-                return app(RenewalService::class)->renew($ticket->id, (string) $extra, '0', $months);
+                return app(LoanRenewalService::class)->renew($ticket->id, ['scheme_id' => $ticket->scheme_id, 'months' => mt_rand(1, 3), 'principal_payment' => $part]);
             });
         } else {                                             // block one now and then
             $this->try('blocked', fn () => app(TicketAdminService::class)->setBlocked($ticket->id, true, 'Customer reported ID card lost — verify identity'));
@@ -356,9 +365,28 @@ class DemoDataSeeder extends Seeder
             $hnb = Bank::where('code', '7083')->first()->branches()->where('name', $b->name === 'Balangoda' ? 'Balangoda' : 'Rathnapura')->first();
             app(BankingService::class)->createBankAccount([
                 'bank_branch_id' => $hnb->id, 'account_no' => ($b->code === '001' ? '045' : '112').'0100'.mt_rand(10000, 99999),
-                'account_name' => "Sampath Pawning {$b->name}",
+                'account_name' => "Pushpa Pawning {$b->name}",
             ]);
         }
+    }
+
+    private function setupSchemes($branches): void
+    {
+        foreach (['gold' => ['DEMO-G', 'Demo gold', 2.5, 75], 'silver' => ['DEMO-S', 'Demo silver', 4, 60]] as $metal => [$code, $name, $rate, $percent]) {
+            $scheme = PawnScheme::create(['code' => $code, 'name' => $name, 'metal' => $metal, 'is_active' => true]);
+            $scheme->branches()->sync($branches->pluck('id'));
+            app(SchemeVersionService::class)->createVersion($scheme, [
+                'min_amount' => 0, 'max_amount' => null, 'max_term_months' => 6, 'max_loan_percent' => $percent, 'rate3' => $rate,
+                'service_charge' => 50, 'postage_charge' => 150, 'letter_2_days' => 14, 'letter_3_days' => 14, 'forfeit_reminder_days' => 14,
+                'min_capital_after_part_payment' => 1000,
+            ]);
+            $this->schemes[$metal] = $scheme->id;
+        }
+    }
+
+    private function schemeFor(array $items): int
+    {
+        return $this->schemes[app(ItemValuer::class)->value($items)['is_silver'] ? 'silver' : 'gold'];
     }
 
     private function customers(Branch $b, int $count): void
@@ -393,13 +421,17 @@ class DemoDataSeeder extends Seeder
             $customer = Customer::where('branch_id', $b->id)->inRandomOrder()->first();
             $items = [$this->randomItem()];
             $this->try('opening tickets', function () use ($customer, $items, $start, $b, $i) {
-                $value = (float) app(PawnService::class)->quote($items)['assessed_value'];
+                $schemeId = $this->schemeFor($items);
+                $max = (float) app(LoanService::class)->quote($items, $schemeId, null)['max_loan'];
+                $pawned = $start->subDays(mt_rand(20, 80));
 
                 return app(PawnService::class)->createOpening([
                     'customer_id' => $customer->id, 'items' => $items,
-                    'principal' => floor($value * 0.6 / 100) * 100,
-                    'pawn_date' => $start->subDays(mt_rand(20, 80))->toDateString(),
+                    'principal' => max(100, floor($max * 0.8 / 100) * 100),
+                    'pawn_date' => $pawned->toDateString(),
+                    'scheme_id' => $schemeId,
                     'months' => mt_rand(3, 6),
+                    'interest_months_paid' => mt_rand(0, 1),
                     'legacy_receipt_no' => 'OLD-'.$b->code.'-'.(7000 + $i),
                 ]);
             });

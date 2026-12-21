@@ -30,7 +30,6 @@ class PawnTicketResource extends JsonResource
             'legacy_receipt_no' => $this->legacy_receipt_no,
             'is_opening' => $this->is_opening,
             'status' => $this->status,
-            'loan_process' => $this->loan_process,
             'renewed_from' => $this->whenLoaded('renewedFrom', fn () => $this->renewedFrom ? ['id' => $this->renewedFrom->id, 'receipt_no' => $this->renewedFrom->receipt_no] : null),
             'renewed_to' => $this->whenLoaded('renewedTo', fn () => $this->renewedTo ? ['id' => $this->renewedTo->id, 'receipt_no' => $this->renewedTo->receipt_no] : null),
             'arrears_stage' => $this->arrears_stage,
@@ -48,7 +47,7 @@ class PawnTicketResource extends JsonResource
             'principal_original' => $this->principal_original,
             'principal_current' => $this->principal_current,
             'monthly_interest_rate' => $this->monthly_interest_rate,
-            'scheme' => $this->whenLoaded('scheme', fn () => ['id' => $this->scheme->id, 'code' => $this->scheme->code, 'name' => $this->scheme->name, 'interest_method' => $this->scheme->interest_method]
+            'scheme' => $this->whenLoaded('scheme', fn () => ['id' => $this->scheme->id, 'code' => $this->scheme->code, 'name' => $this->scheme->name]
                 // Terms offered when renewing on the same scheme, also after it was turned off.
                 + ($this->scheme->relationLoaded('currentVersion') ? ['metal' => $this->scheme->metal, 'current_version' => $this->scheme->currentVersion] : [])),
             'scheme_version' => $this->whenLoaded('schemeVersion'),
@@ -75,7 +74,7 @@ class PawnTicketResource extends JsonResource
             'transactions' => $this->whenLoaded('transactions', fn () => $this->transactions->map(fn ($t) => [
                 'id' => $t->id, 'txn_no' => $t->txn_no, 'type' => $t->type, 'txn_at' => $t->txn_at->toIso8601String(),
                 'interest_days' => $t->interest_days, 'principal_before' => $t->principal_before,
-                'interest_due' => $t->interest_due, 'interest_paid' => $t->interest_paid, 'interest_capitalised' => $t->interest_capitalised,
+                'interest_due' => $t->interest_due, 'interest_paid' => $t->interest_paid,
                 'service_charge' => $t->service_charge, 'postage_charge' => $t->postage_charge, 'stamp_duty' => $t->stamp_duty,
                 'discount' => $t->discount, 'principal_paid' => $t->principal_paid, 'principal_added' => $t->principal_added,
                 'principal_after' => $t->principal_after, 'cash_received' => $t->cash_received, 'cash_paid' => $t->cash_paid,

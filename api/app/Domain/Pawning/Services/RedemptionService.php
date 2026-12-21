@@ -84,8 +84,6 @@ class RedemptionService extends TicketActionSupport
             $ticket->update([
                 'status' => PawnTicket::STATUS_REDEEMED,
                 'principal_current' => 0,
-                'interest_paid_cycle' => 0,
-                'interest_carried' => 0,
                 'redeemed_at' => now(),
                 'arrears_stage' => 'none',
                 'forfeit_queued_at' => null,

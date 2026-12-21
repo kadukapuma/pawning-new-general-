@@ -143,11 +143,9 @@ function UserDialog({ user, onClose }: { user: AdminUser | 'new' | null; onClose
         </Field>
         <Field label="Email" error={e.email}><Input type="email" value={f.email} onChange={(ev) => setF({ ...f, email: ev.target.value })} /></Field>
         <Field label="Phone" error={e.phone}><Input value={f.phone} onChange={(ev) => setF({ ...f, phone: ev.target.value })} /></Field>
-        {me?.new_ticket_enabled && (
-          <Field label="Loan limit (Rs.)" error={e.loan_limit} hint="New Ticket loans: larger loans need approval. Empty = no personal limit.">
-            <Input type="number" min={0} value={f.loan_limit} onChange={(ev) => setF({ ...f, loan_limit: ev.target.value })} />
-          </Field>
-        )}
+        <Field label="Loan limit (Rs.)" error={e.loan_limit} hint="Larger loans need approval. Empty = no personal limit.">
+          <Input type="number" min={0} value={f.loan_limit} onChange={(ev) => setF({ ...f, loan_limit: ev.target.value })} />
+        </Field>
         <div className="space-y-1 sm:col-span-2">
           <p className="text-sm font-medium">Also allowed to work in</p>
           <div className="flex flex-wrap gap-4">

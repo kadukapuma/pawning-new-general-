@@ -9,7 +9,7 @@ use RuntimeException;
 use Spatie\Permission\Models\Role;
 
 /**
- * Creates the developer account (Feature Control). Skipped when
+ * Creates the developer account. Skipped when
  * SEED_DEVELOPER_PASSWORD is empty. An existing account keeps its password and
  * roles; it only gets the developer role when it has no role at all.
  */

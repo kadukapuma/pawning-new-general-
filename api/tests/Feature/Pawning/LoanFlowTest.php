@@ -61,8 +61,7 @@ it('issues a loan on the chosen scheme', function () {
     expect($q['max_loan'])->toBe('150000.00')->and($q['approval_reasons'])->toHaveCount(1);
 
     $t = loan();
-    expect($t->loan_process)->toBe('new')
-        ->and($t->maturity_date->toDateString())->toBe('2027-07-10')
+    expect($t->maturity_date->toDateString())->toBe('2027-07-10')
         ->and(ticketBalance($t->id, 'cash'))->toBe('-100000.00');
     assertLedgerBalanced();
 });
@@ -239,75 +238,40 @@ it('charges letter postage once and refuses to reverse past a letter', function 
     expect(api_('GET', "/pawn-tickets/{$t->id}")->json('data.statement.redemption_total'))->toBe('100000.00');
 });
 
-it('gives both loan types side by side and an emergency stop only stops new New Ticket loans', function () {
-    $new = loan();
-    $both = pawn(60000, 6);
-    expect($both['loan_process'])->toBe('classic')->and($both['scheme']['code'])->toBe('B');
-
-    setNewProcess(false);
-    api_('GET', '/auth/me')->assertJsonPath('data.loan_types', ['classic'])->assertJsonPath('data.has_new_loans', true);
-    api_('POST', '/loans', loanBody())->assertStatus(422)->assertJsonValidationErrors('loan_process');
-    $classic = pawn(100000, 6);
-    expect($classic['loan_process'])->toBe('classic')->and($classic['scheme']['code'])->toBe('C');
-
-    Carbon::setTestNow('2027-02-15 10:00:00');
-    // Day 37 at 1.89%: 1,890 + 7 days = 2,331, and 30 service charge. No open day needed.
-    expect(api_('GET', "/pawn-tickets/{$classic['id']}")->json('data.statement.redemption_total'))->toBe('102361.00');
-    api_('POST', "/loans/{$classic['id']}/payment", ['amount' => 5000])->assertStatus(422);
-    api_('POST', "/pawn-tickets/{$classic['id']}/redemption")->assertCreated();
-
-    api_('POST', "/pawn-tickets/{$new->id}/redemption")->assertStatus(422)->assertJsonValidationErrors('ticket');
-    api_('POST', "/pawn-tickets/{$new->id}/cancel", ['reason' => 'x'])->assertStatus(422);
-    openDay();                        // stopped: open loans still finish, with the day opened
-    api_('POST', "/loans/{$new->id}/redemption")->assertCreated()->assertJsonPath('data.cash_received', '104000.00');
-    assertLedgerBalanced();
-});
-
 it('checks the chosen scheme', function () {
-    $classicId = DB::table('pawn_schemes')->where('code', 'C')->value('id');
     $silver = newScheme([], 'NS', 'silver');
     $small = newScheme(['max_amount' => 50000], 'NSM');
 
-    foreach ([$classicId, $silver->id, $small->id] as $id) {
+    foreach ([$silver->id, $small->id] as $id) {
         api_('POST', '/loans', loanBody(['scheme_id' => $id]))->assertStatus(422)->assertJsonValidationErrors('scheme_id');
     }
 });
 
-it('creates New Ticket schemes that may overlap but need branches, a rate and a maximum', function () {
+it('creates schemes that may overlap but need branches, a rate and a maximum', function () {
     $terms = collect(\App\Domain\Masters\Models\PawnSchemeVersion::TERMS)->mapWithKeys(fn ($k) => [$k => 0])->all();
-    $body = ['code' => 'FM', 'name' => 'Full months', 'metal' => 'gold', 'interest_method' => 'started_month',
+    $body = ['code' => 'FM', 'name' => 'Full months', 'metal' => 'gold',
         'max_term_months' => 12, 'max_amount' => null, 'max_loan_percent' => 75, 'rate3' => 2] + $terms;
     $admin = userWithRole('super_admin');
 
     api_('POST', '/schemes', $body, $admin)->assertStatus(422)->assertJsonValidationErrors('branch_ids');
     $body['branch_ids'] = [branch('001')->id];
-    api_('POST', '/schemes', ['interest_method' => 'silver', 'metal' => 'silver'] + $body, $admin)->assertStatus(422)->assertJsonValidationErrors('branch_ids');
     api_('POST', '/schemes', ['rate3' => 0] + $body, $admin)->assertStatus(422)->assertJsonValidationErrors('rate3');
     api_('POST', '/schemes', collect($body)->except('max_loan_percent')->all(), $admin)->assertStatus(422)->assertJsonValidationErrors('max_loan_percent');
     api_('POST', '/schemes', $body, $admin)->assertSuccessful()->assertJsonPath('data.current_version.max_loan_percent', '75.0000')
         ->assertJsonPath('data.branches.0.code', '001');
 });
 
-it('makes the New Ticket type available from its schemes and branches alone', function () {
+it('only gives loans on schemes used in the branch, and logs branch changes', function () {
     $second = userWithRole('branch_manager', '002');
-    $types = fn ($user = null) => api_('GET', '/auth/me', [], $user)->json('data.loan_types');
-    expect($types())->toBe(['classic', 'new'])->and($types($second))->toBe(['classic', 'new']);
-
     $admin = userWithRole('super_admin');
     $url = "/schemes/{$this->scheme->id}";
+
     api_('PUT', $url, ['branch_ids' => []], $admin)->assertStatus(422)->assertJsonValidationErrors('branch_ids');
     api_('PUT', $url, ['branch_ids' => [branch('001')->id]], $admin)->assertOk()->assertJsonPath('data.branches.0.code', '001');
     expect(DB::table('audit_logs')->where('event', 'branches_changed')->count())->toBe(1);
 
-    expect($types())->toBe(['classic', 'new'])->and($types($second))->toBe(['classic']);
     api_('POST', '/day-opening', [], $second)->assertOk();
     api_('POST', '/loans', loanBody(), $second)->assertStatus(422)->assertJsonValidationErrors('scheme_id');
-
-    api_('PUT', $url, ['is_active' => false], $admin)->assertOk();
-    expect($types())->toBe(['classic']);
-    DB::table('pawn_schemes')->where('interest_method', '!=', 'started_month')->update(['is_active' => false]);
-    api_('PUT', $url, ['is_active' => true], $admin)->assertOk();
-    expect($types())->toBe(['new']);
 });
 
 it('always lets an open loan renew on its own scheme, but not on another unavailable one', function () {
@@ -325,23 +289,9 @@ it('always lets an open loan renew on its own scheme, but not on another unavail
     assertLedgerBalanced();
 });
 
-it('refuses to turn a Same Ticket scheme on again when its amounts overlap another', function () {
-    $admin = userWithRole('super_admin');
-    $c = DB::table('pawn_schemes')->where('code', 'C')->value('id');
-    api_('PUT', "/schemes/{$c}", ['branch_ids' => [branch()->id]], $admin)->assertStatus(422)->assertJsonValidationErrors('branch_ids');
-    api_('PUT', "/schemes/{$c}", ['is_active' => false], $admin)->assertOk();
-    api_('PUT', "/schemes/{$c}", ['is_active' => true], $admin)->assertOk();
-
-    api_('PUT', "/schemes/{$c}", ['is_active' => false], $admin)->assertOk();
-    $b = DB::table('pawn_schemes')->where('code', 'B')->value('id');
-    DB::table('pawn_scheme_versions')->where('scheme_id', $b)->update(['max_amount' => null]);
-    api_('PUT', "/schemes/{$c}", ['is_active' => true], $admin)->assertStatus(422);
-    expect((bool) DB::table('pawn_schemes')->where('id', $c)->value('is_active'))->toBeFalse();
-});
-
-it('previews a New Ticket loan month by month', function () {
+it('previews a loan month by month', function () {
     $p = api_('POST', '/loans/quote', ['items' => [item()], 'scheme_id' => $this->scheme->id, 'amount' => 100000, 'months' => 3])->assertOk()->json('data.preview');
-    expect($p['rates'])->toHaveCount(1)->and($p['rates'][0]['amount'])->toBe('2000.00')
+    expect($p['monthly_interest'])->toBe('2000.00')->and($p['monthly_rate'])->toBe('2.0000')
         ->and($p['due_date'])->toBe('2027-04-10')
         ->and(array_column($p['schedule'], 'date'))->toBe(['2027-02-10', '2027-03-10', '2027-04-10'])
         ->and(array_column($p['schedule'], 'total'))->toBe(['102000.00', '104000.00', '106000.00']);

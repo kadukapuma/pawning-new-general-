@@ -7,7 +7,7 @@ use App\Domain\Accounting\Services\DayOpeningService;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
 
-/** Open the day (new loan process). Gold rates are changed through KaratController::updateRates. */
+/** Open the day. Gold rates are changed through KaratController::updateRates. */
 class DayOpeningController extends Controller
 {
     public function show(DayOpeningService $s): JsonResponse

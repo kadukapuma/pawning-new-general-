@@ -32,7 +32,6 @@ import { SmsSettingsPage } from '@/features/sms/SmsSettingsPage'
 import { DashboardPage } from '@/pages/DashboardPage'
 import { LoginPage } from '@/pages/LoginPage'
 import { PlaceholderPage } from '@/pages/PlaceholderPage'
-import { FeatureControlPage } from '@/features/developer/FeatureControlPage'
 import { LoanApprovalsPage } from '@/features/pawning/LoanApprovalsPage'
 import { OpenDayPage } from '@/features/pawning/OpenDayPage'
 import { RouteError } from '@/pages/RouteError'
@@ -111,7 +110,6 @@ const router = createBrowserRouter([
       { path: 'admin/branches', element: <BranchesPage /> },
       { path: 'admin/company', element: <CompanyPage /> },
       { path: 'admin/audit', element: <AuditLogPage /> },
-      { path: 'developer/features', element: <FeatureControlPage /> },
       { path: '*', element: <PlaceholderPage /> },
       ],
     }],

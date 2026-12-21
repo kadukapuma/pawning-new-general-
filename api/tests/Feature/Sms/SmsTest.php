@@ -79,7 +79,8 @@ it('sends a slip after a pawn and after a part payment', function () {
 
     $ticket = pawn(40000, 1);
     today_('2026-11-10');
-    $response = api_('POST', "/pawn-tickets/{$ticket['id']}/part-payment", ['amount' => 5000, 'months' => 1])->assertCreated();
+    openDay();
+    $response = api_('POST', "/loans/{$ticket['id']}/payment", ['amount' => 5000])->assertCreated();
 
     expect($response->json('data'))->not->toHaveKey('ticket')
         ->and(sentBodies('slip_pawn')[0])->toContain($ticket['receipt_no'])->toContain('40,000.00')
@@ -146,7 +147,7 @@ it('waits for the send time', function () {
 
     today_('2026-11-01', '09:00');
     $this->artisan('sms:run')->assertSuccessful();
-    expect(sentBodies('birthday'))->toBe(['Happy Birthday Kamal! Best wishes from Sampath Pawning Center.']);
+    expect(sentBodies('birthday'))->toBe(['Happy Birthday Kamal! Best wishes from Pushpa Pawning.']);
 });
 
 it('greets 29 February birthdays on the 28th in other years', function () {

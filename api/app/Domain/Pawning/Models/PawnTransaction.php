@@ -25,12 +25,10 @@ class PawnTransaction extends Model
 
     public const ROUNDING = 'rounding';
 
-    public const CANCELLATION = 'cancellation';
-
-    /** New process: opening row of the loan created by a renewal (no cash moves). */
+    /** Opening row of the loan created by a renewal (no cash moves). */
     public const RENEWAL_IN = 'renewal_in';
 
-    /** New process: undoes an earlier transaction (reversal_of_id). */
+    /** Undoes an earlier transaction (reversal_of_id). */
     public const REVERSAL = 'reversal';
 
     /** Sequence used for txn_no per type. */
@@ -41,7 +39,6 @@ class PawnTransaction extends Model
         self::RENEWAL => 'renewal',
         self::REDEMPTION => 'redemption',
         self::ROUNDING => 'rounding',
-        self::CANCELLATION => 'cancellation',
         self::RENEWAL_IN => 'pawn_txn',
         self::REVERSAL => 'reversal',
     ];
@@ -53,7 +50,7 @@ class PawnTransaction extends Model
     protected function casts(): array
     {
         $money = array_fill_keys([
-            'principal_before', 'interest_due', 'interest_paid', 'interest_capitalised', 'service_charge',
+            'principal_before', 'interest_due', 'interest_paid', 'service_charge',
             'postage_charge', 'document_charge', 'stamp_duty', 'discount', 'principal_paid', 'principal_added',
             'principal_after', 'cash_received', 'cash_paid',
         ], 'decimal:2');

@@ -10,7 +10,8 @@ class DatabaseSeeder extends Seeder
     use WithoutModelEvents;
 
     /**
-     * Reference data only — the new system starts with no customers or tickets.
+     * Reference data only — no customers, tickets or pawn schemes. Add the schemes
+     * on the Pawn Schemes page before giving loans.
      */
     public function run(): void
     {
@@ -20,7 +21,6 @@ class DatabaseSeeder extends Seeder
             AdminUserSeeder::class,
             DeveloperUserSeeder::class,        // only when SEED_DEVELOPER_PASSWORD is set
             MasterDataSeeder::class,
-            PawnSchemeSeeder::class,
             ChartOfAccountsSeeder::class,
             DocumentSequenceSeeder::class,
             SmsSeeder::class,                  // everything switched off

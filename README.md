@@ -1,4 +1,4 @@
-# Sampath Pawning (new system)
+# Pushpa Pawning (new system)
 
 Rebuild of `../sampath-old` as a Laravel 12 REST API + React SPA.
 
@@ -11,11 +11,11 @@ Rebuild of `../sampath-old` as a Laravel 12 REST API + React SPA.
 
 ## Run locally
 
-1. Start MySQL from WAMP and create the database `sampath_new` (utf8mb4_unicode_ci). **Do not use `sampath_pawning` — it holds the old system's live data.**
+1. Start MySQL from WAMP and create the database `sampath_new_v2` (utf8mb4_unicode_ci). **Do not use `sampath_pawning` (the old system's live data) or `sampath_new` (loans of the earlier version, which this version cannot use).**
 2. API:
    ```bash
    cd api
-   php artisan migrate:fresh --seed   # rebuilds sampath_new with reference data (needs SEED_ADMIN_PASSWORD in .env)
+   php artisan migrate --seed   # tables and reference data (needs SEED_ADMIN_PASSWORD in .env)
    php artisan serve --port=8010      # http://localhost:8010
    ```
    Composer: `php ../tools/composer.phar install`
@@ -26,6 +26,10 @@ Rebuild of `../sampath-old` as a Laravel 12 REST API + React SPA.
    npm install
    npm run dev                  # http://localhost:5173 (proxies /api and /sanctum to :8010)
    ```
+
+4. First use: sign in as `admin` and add at least one gold and one silver scheme under **Masters > Pawn Schemes** (none are seeded). Each morning a manager opens the day under **Pawning > Open Day**; loans, payments, renewals and redemptions wait for it.
+
+Demo data (local only, database name must start with `sampath_new`, no tickets yet): `php artisan db:seed --class=DemoDataSeeder`. Use a separate database for it.
 
 ## SMS (Notify.lk)
 - Fill the `NOTIFYLK_*` values in `api/.env`, then set up messages in the app under **SMS > SMS Settings**. Everything starts switched off.

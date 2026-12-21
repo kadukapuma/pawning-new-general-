@@ -1,4 +1,4 @@
-/** Paper sizes for the Print Designer. Sampath keeps the paper inside each design's template. */
+/** Paper sizes for the Print Designer. The paper is kept inside each design's template. */
 
 /** Common paper sizes (width × height in mm; height 0 = continuous roll). */
 export const PAPER_PRESETS: { id: string; label: string; width_mm: number; height_mm: number }[] = [

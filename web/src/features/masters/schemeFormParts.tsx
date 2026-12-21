@@ -1,13 +1,10 @@
 import { CalendarDays, ChevronDown, Gem } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { InfoTip, Input } from '@/components/ui'
-import type { Scheme } from '@/lib/types'
 import { cn, formatMoney } from '@/lib/utils'
 import type { SchemeFormValues } from './schemeTerms'
 
-/* Building blocks shared by the Same Ticket and New Ticket scheme forms. */
-
-export type Method = Scheme['interest_method']
+/* Building blocks of the scheme form. */
 
 export type Unit = 'Rs.' | '%' | '% / month' | 'days' | 'months'
 
@@ -18,77 +15,27 @@ const F = {
   min_amount: {
     label: 'Smallest loan',
     unit: 'Rs.',
-    help: <>The lowest loan amount this scheme is used for. A new gold loan is placed in the scheme whose band contains the loan amount.</>,
+    help: <>The lowest loan amount this scheme may be used for.</>,
   },
   max_amount: {
     label: 'Largest loan',
     unit: 'Rs.',
-    help: <>The highest loan amount this scheme is used for. Tick <b>No upper limit</b> for the top band. Gold bands must not overlap each other.</>,
+    help: <>The highest loan amount this scheme may be used for. Tick <b>No upper limit</b> if there is none.</>,
   },
   max_term_months: {
     label: 'Longest term',
     unit: 'months',
-    help: <>The most months a customer can choose when pawning, renewing or after a part payment (1 – 60). The term offered is also capped by the item value.</>,
+    help: <>The most months a customer can choose when pawning or renewing (1 – 60).</>,
   },
   max_loan_percent: {
     label: 'Maximum loan',
     unit: '%',
     help: <>The most that can be lent, as a percentage of the articles' market value. Example: 75% of Rs. 200,000 = Rs. 150,000. A larger loan is sent for approval.</>,
   },
-  started_month_rate: {
-    label: 'Monthly rate',
-    unit: '% / month',
-    help: <>Charged in full for every calendar month that has started. Example: a loan of 10 January redeemed on 15 February pays 2 months.</>,
-  },
-  valid_days: {
-    label: 'Valid period',
-    unit: 'days',
-    help: <>Silver: the ticket expires this many days after pawning. Monthly + penalty: penalty interest starts after this many days.</>,
-  },
-  period1_days: {
-    label: 'First tier ends after',
-    unit: 'days',
-    help: <>If the customer redeems on or before this day, only the first-tier rate is charged, once (flat). Day 1 is the pawn date.</>,
-  },
-  rate1: {
-    label: 'First-tier rate',
-    unit: '%',
-    help: <>A one-off percentage of the loan for very early redemption. Example: 1% on Rs. 100,000 = Rs. 1,000.</>,
-  },
-  period2_days: {
-    label: 'Second tier ends after',
-    unit: 'days',
-    help: <>Redeemed after the first tier but on or before this day → the second-tier rate is charged once (flat). Must be ≥ the first tier.</>,
-  },
-  rate2: {
-    label: 'Second-tier rate',
-    unit: '%',
-    help: <>A one-off percentage of the loan for redemption inside the second tier.</>,
-  },
-  period3_days: {
-    label: 'Days in a month',
-    unit: 'days',
-    help: <>How many days count as one interest month (normally 30). After the first month, extra days are charged as monthly rate ÷ this number per day.</>,
-  },
   rate3: {
     label: 'Monthly rate',
     unit: '% / month',
-    help: <>Charged after the tiers: a full month at this rate up to day 30, then this rate per full month plus a daily share for extra days.</>,
-  },
-  silver_rate: {
-    label: 'Monthly rate',
-    unit: '% / month',
-    help: <>Silver interest per month. The first month is always charged in full; after that it is charged per full month plus a daily share for extra days.</>,
-  },
-  monthly_rate: {
-    label: 'Monthly rate',
-    unit: '% / month',
-    help: <>Charged for every started month. Example: day 31 counts as 2 months.</>,
-  },
-  penalty_rate_monthly: {
-    label: 'Penalty rate',
-    unit: '% / month',
-    help: <>Extra interest for every started month after the valid period has passed, on top of the monthly rate.</>,
+    help: <>Charged in full for every calendar month that has started. Example: a loan of 10 January redeemed on 15 February pays 2 months.</>,
   },
   service_charge: {
     label: 'Service charge',
@@ -131,8 +78,6 @@ export const num = (v: string | undefined) => (v === undefined || v === '' ? NaN
 export const money = (n: number) => formatMoney(n)
 export const bandText = (min: number, max: number) => `${money(min)} – ${Number.isFinite(max) ? money(max) : 'no limit'}`
 
-export type Band = { code: string; min: number; max: number }
-
 export function Section({ n, icon: Icon, title, text, children }: { n: number; icon: typeof Gem; title: string; text?: ReactNode; children: ReactNode }) {
   return (
     <section className="rounded-xl border bg-background/60 p-4">
@@ -153,22 +98,19 @@ export type Ctx = {
   set: (k: string, v: string) => void
   errors: Record<string, string>
   original?: SchemeFormValues | null
-  warn: Set<string>
 }
 
 /** Number input with its unit, a help tooltip, error text and a "was …" marker in change mode. */
-export function Term({ ctx, name, def, label, apiKey, required = true, className, disabled }: {
+export function Term({ ctx, label, apiKey, required = true, className, disabled }: {
   ctx: Ctx
-  name?: keyof typeof F
-  def?: FieldDef
   /** Shorter visible label; the tooltip still shows the full name. */
   label?: string
-  apiKey: string
+  apiKey: keyof typeof F
   required?: boolean
   className?: string
   disabled?: boolean
 }) {
-  const d: FieldDef = def ?? F[(name ?? apiKey) as keyof typeof F]
+  const d: FieldDef = F[apiKey]
   const id = `term-${apiKey}`
   const value = ctx.form[apiKey] ?? ''
   const before = ctx.original?.[apiKey]
@@ -194,7 +136,7 @@ export function Term({ ctx, name, def, label, apiKey, required = true, className
           value={value}
           placeholder={d.placeholder ?? '0'}
           onChange={(e) => ctx.set(apiKey, e.target.value)}
-          aria-invalid={!!err || ctx.warn.has(apiKey)}
+          aria-invalid={!!err}
           className={cn('tabular-nums', prefix ? 'pl-10' : '', !prefix && 'pr-20', changed && 'border-primary bg-primary/5')}
         />
         {!prefix && <span className="pointer-events-none absolute inset-y-0 right-3 grid place-items-center text-xs text-muted-foreground">{d.unit}</span>}
@@ -208,45 +150,9 @@ export function Term({ ctx, name, def, label, apiKey, required = true, className
   )
 }
 
-/** Horizontal bar of the gold loan bands, with the band being edited on top. */
-export function BandBar({ others, min, max, code }: { others: Band[]; min: number; max: number; code: string }) {
-  const finite = [...others.flatMap((o) => [o.min, o.max]), min, max].filter((v) => Number.isFinite(v))
-  const scale = Math.max(1, ...finite) * 1.25
-  const x = (v: number) => `${(Math.min(Number.isFinite(v) ? v : scale, scale) / scale) * 100}%`
-  const w = (a: number, b: number) => `${Math.max(1.5, ((Math.min(Number.isFinite(b) ? b : scale, scale) - a) / scale) * 100)}%`
-  const valid = Number.isFinite(min) && !Number.isNaN(max) && max >= min
-  const overlaps = (o: Band) => valid && min <= o.max && o.min <= max
-
-  return (
-    <div className="mt-3" aria-hidden>
-      <div className="mb-1 text-xs text-muted-foreground">Gold loan bands</div>
-      <div className="relative h-6 rounded-md bg-secondary">
-        {others.map((o) => (
-          <div
-            key={o.code}
-            title={`${o.code}: ${bandText(o.min, o.max)}`}
-            className={cn('absolute inset-y-0 grid place-items-center rounded-md border-2 border-card text-[10px] font-semibold', overlaps(o) ? 'bg-destructive/25 text-destructive' : 'bg-muted-foreground/20 text-muted-foreground')}
-            style={{ left: x(o.min), width: w(o.min, o.max) }}
-          >
-            {o.code}{!Number.isFinite(o.max) && ' →'}
-          </div>
-        ))}
-      </div>
-      {valid && (
-        <div className="relative mt-1 h-6 rounded-md">
-          <div className="absolute inset-y-0 grid place-items-center rounded-md bg-primary text-[10px] font-semibold text-primary-foreground" style={{ left: x(min), width: w(min, max) }}>
-            {code || 'new'}{!Number.isFinite(max) && ' →'}
-          </div>
-        </div>
-      )}
-      <div className="mt-1 flex justify-between text-[10px] text-muted-foreground tabular-nums"><span>Rs. 0</span><span>{money(scale).replace('.00', '')}+</span></div>
-    </div>
-  )
-}
-
 /** Arrears letters as a timeline: expiry → letter 1 → 2 → 3 → forfeit. */
 export function LetterTimeline({ ctx }: { ctx: Ctx }) {
-  const steps: [string, string | null][] = [
+  const steps: [string, 'letter_2_days' | 'letter_3_days' | 'forfeit_reminder_days' | null][] = [
     ['Expiry date', null],
     ['Letter 1', null],
     ['Letter 2', 'letter_2_days'],

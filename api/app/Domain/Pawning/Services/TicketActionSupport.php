@@ -2,15 +2,22 @@
 
 namespace App\Domain\Pawning\Services;
 
+use App\Domain\Accounting\Services\DayOpeningService;
 use App\Domain\Accounting\Services\JournalLineData;
 use App\Domain\Accounting\Services\LedgerPoster;
 use App\Domain\Core\Services\SequenceService;
 use App\Domain\Core\Support\Money;
+use App\Domain\Forfeit\Models\ForfeitPromise;
 use App\Domain\Pawning\Models\PawnTicket;
+use App\Domain\Pawning\Models\PawnTicketEvent;
 use App\Domain\Pawning\Models\PawnTransaction;
 use Illuminate\Validation\ValidationException;
 
-/** Shared plumbing for part payment / renewal / redemption. */
+/**
+ * Shared plumbing for payment / renewal / redemption. Locking a ticket needs an
+ * open day and stores its state on the next transaction, so LoanReversalService
+ * can put it back.
+ */
 abstract class TicketActionSupport
 {
     public function __construct(
@@ -19,10 +26,12 @@ abstract class TicketActionSupport
         protected LedgerPoster $ledger,
     ) {}
 
-    /** The loan process this action belongs to; null = both. */
-    protected function process(): ?string
+    private ?array $before = null;
+
+    /** False for actions that move no money (block / unblock). */
+    protected function needsOpenDay(): bool
     {
-        return PawnTicket::PROCESS_CLASSIC;
+        return true;
     }
 
     /** Lock the ticket row (in the working branch) and check it can take this action. */
@@ -30,13 +39,16 @@ abstract class TicketActionSupport
     {
         $ticket = PawnTicket::with(['scheme', 'schemeVersion', 'customer'])->lockForUpdate()->findOrFail($ticketId);
         $this->assertOpen($ticket, $allowBlocked);
+        if ($this->needsOpenDay()) {
+            app(DayOpeningService::class)->assertOpen($ticket->branch_id);
+        }
+        $this->before = self::snapshot($ticket);
 
         return $ticket;
     }
 
     protected function assertOpen(PawnTicket $ticket, bool $allowBlocked): void
     {
-        $this->assertProcess($ticket);
         if (! $ticket->isActive()) {
             throw ValidationException::withMessages(['ticket' => "Ticket {$ticket->receipt_no} is {$ticket->status}."]);
         }
@@ -45,14 +57,23 @@ abstract class TicketActionSupport
         }
     }
 
-    protected function assertProcess(PawnTicket $ticket): void
+    /** Everything a payment, renewal or redemption may change. */
+    private static function snapshot(PawnTicket $t): array
     {
-        if ($this->process() !== null && $ticket->loan_process !== $this->process()) {
-            $type = $ticket->usesNewProcess() ? 'New Ticket' : 'Same Ticket';
-            throw ValidationException::withMessages([
-                'ticket' => "Ticket {$ticket->receipt_no} is a {$type} loan. Reload the page and try again.",
-            ]);
-        }
+        return [
+            'ticket' => [
+                'status' => $t->status,
+                'principal_current' => (string) $t->principal_current,
+                'interest_months_paid' => $t->interest_months_paid,
+                'letter_charges_paid' => (string) $t->letter_charges_paid,
+                'arrears_stage' => $t->arrears_stage,
+                'forfeit_queued_at' => $t->forfeit_queued_at?->toDateTimeString(),
+                'redeemed_at' => null,
+            ],
+            'items' => $t->items()->pluck('status', 'id')->all(),
+            'pending_promises' => ForfeitPromise::where('pawn_ticket_id', $t->id)->where('status', ForfeitPromise::PENDING)->pluck('id')->all(),
+            'last_event_id' => (int) PawnTicketEvent::where('pawn_ticket_id', $t->id)->max('id'),
+        ];
     }
 
     protected function assertDiscountAllowed(string $discount): void
@@ -65,6 +86,7 @@ abstract class TicketActionSupport
     protected function newTransaction(PawnTicket $ticket, string $type, array $values): PawnTransaction
     {
         return PawnTransaction::create($values + [
+            'before_snapshot' => $this->before,
             'branch_id' => $ticket->branch_id,
             'pawn_ticket_id' => $ticket->id,
             'txn_no' => $this->sequences->next(PawnTransaction::SEQUENCE[$type], $ticket->branch_id),

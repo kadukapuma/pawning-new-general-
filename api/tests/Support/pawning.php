@@ -2,8 +2,11 @@
 
 /* Shared helpers for pawning feature tests (expects $this->cashier and $this->customer). */
 
+use App\Domain\Core\Models\Branch;
 use App\Domain\Masters\Models\ArticleCategory;
 use App\Domain\Masters\Models\Karat;
+use App\Domain\Masters\Models\PawnScheme;
+use App\Domain\Masters\Models\PawnSchemeVersion;
 use Illuminate\Support\Facades\DB;
 
 function item(array $o = []): array
@@ -22,11 +25,22 @@ function api_(string $method, string $url, array $body = [], $user = null)
     return test()->actingAs($user ?? test()->cashier)->withHeaders(spaHeaders())->json($method, "/api/v1{$url}", $body);
 }
 
+/** Opens the day, gives a loan and returns the ticket. Uses the test's gold scheme, or newScheme() when it has none. */
 function pawn(int $amount = 40000, int $months = 3, array $items = []): array
 {
-    return api_('POST', '/pawn-tickets', [
-        'customer_id' => test()->customer->id, 'items' => $items ?: [item()], 'amount' => $amount, 'months' => $months,
-    ])->assertCreated()->json('data');
+    openDay();
+    $id = api_('POST', '/loans', [
+        'customer_id' => test()->customer->id, 'items' => $items ?: [item()], 'scheme_id' => anyScheme()->id,
+        'amount' => $amount, 'months' => $months,
+    ])->assertCreated()->json('data.id');
+
+    return api_('GET', "/pawn-tickets/{$id}")->assertOk()->json('data');
+}
+
+/** The first gold scheme, created when there is none. No schemes are seeded. */
+function anyScheme(): PawnScheme
+{
+    return PawnScheme::where('metal', 'gold')->orderBy('id')->first() ?? newScheme();
 }
 
 /** Every journal balances, and the ledger as a whole balances. */
@@ -45,34 +59,22 @@ function ticketBalance(int $ticketId, string $systemKey): string
         ->selectRaw('COALESCE(SUM(l.debit) - SUM(l.credit), 0) AS b')->value('b');
 }
 
-/** A New Ticket scheme: 2% a month, 75% of market value, no charges. Used (and turned on in Feature Control) in every branch unless $branches is given. */
-function newScheme(array $terms = [], string $code = 'N2', string $metal = 'gold', ?array $branches = null): App\Domain\Masters\Models\PawnScheme
+/** A scheme at 2% a month, 75% of market value, no service charge. Used in every branch unless $branches is given. */
+function newScheme(array $terms = [], string $code = 'N2', string $metal = 'gold', ?array $branches = null): PawnScheme
 {
-    $scheme = App\Domain\Masters\Models\PawnScheme::create([
-        'code' => $code, 'name' => "New {$code}", 'metal' => $metal, 'interest_method' => 'started_month', 'is_active' => true,
-    ]);
-    App\Domain\Masters\Models\PawnSchemeVersion::create($terms + [
+    $scheme = PawnScheme::create(['code' => $code, 'name' => "New {$code}", 'metal' => $metal, 'is_active' => true]);
+    PawnSchemeVersion::create($terms + [
         'scheme_id' => $scheme->id, 'effective_from' => '2026-01-01', 'min_amount' => 0, 'max_amount' => null,
         'max_term_months' => 12, 'max_loan_percent' => 75, 'rate3' => 2, 'postage_charge' => 150,
         'letter_2_days' => 14, 'letter_3_days' => 14, 'forfeit_reminder_days' => 14, 'min_capital_after_part_payment' => 1000,
     ]);
-
-    $branches ??= App\Domain\Core\Models\Branch::pluck('code')->all();
+    $branches ??= Branch::pluck('code')->all();
     $scheme->branches()->sync(array_map(fn ($c) => branch($c)->id, $branches));
-    foreach ($branches as $code) {
-        setNewProcess(true, $code);
-    }
 
     return $scheme;
 }
 
-/** Turns New Ticket loans on or off in a branch (Feature Control). */
-function setNewProcess(bool $on, string $branch = '001'): void
-{
-    App\Domain\Core\Models\BranchFeature::updateOrCreate(
-        ['branch_id' => branch($branch)->id, 'feature' => 'new_loan_process'], ['enabled' => $on]);
-}
-
+/** Opens today for the working branch. Does nothing when it is already open. */
 function openDay(): void
 {
     api_('POST', '/day-opening')->assertOk()->assertJsonPath('data.is_open', true);

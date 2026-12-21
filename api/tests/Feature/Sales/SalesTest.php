@@ -122,6 +122,6 @@ it('returns an invoice with lines for printing', function () {
 
     api_('GET', "/sales/{$id}", [], $this->cashier)->assertOk()
         ->assertJsonPath('data.invoice.lines.0.item.item_code', '001-IT000001')
-        ->assertJsonPath('data.company.name', 'Sampath Pawning Center');
+        ->assertJsonPath('data.company.name', 'Pushpa Pawning');
     expect(SalesInvoice::count())->toBe(1);
 });

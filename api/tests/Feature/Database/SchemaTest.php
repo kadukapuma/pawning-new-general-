@@ -29,7 +29,7 @@ function makeCustomer(array $overrides = []): int
 
 function makeTicket(int $customerId, string $receiptNo): int
 {
-    $scheme = DB::table('pawn_schemes')->where('code', 'A')->first();
+    $scheme = anyScheme();
 
     return DB::table('pawn_tickets')->insertGetId([
         'branch_id' => DB::table('branches')->where('code', '001')->value('id'),
@@ -71,7 +71,7 @@ it('creates every table from the design', function (string $table) {
     'sales_invoices', 'sales_invoice_lines',
     'account_groups', 'accounts', 'journal_entries', 'journal_lines', 'day_closings', 'vouchers',
     'banks', 'bank_branches', 'bank_accounts', 'cheques', 'bank_reconciliations', 'bank_reconciliation_lines',
-    'printed_documents', 'pawn_scheme_branches', 'branch_features', 'day_openings', 'loan_approvals',
+    'printed_documents', 'pawn_scheme_branches', 'day_openings', 'loan_approvals',
 ]);
 
 it('never stores money or weight as float, double or text', function () {
@@ -157,4 +157,19 @@ it('allows a ticket to be forfeited only once', function () {
     DB::table('forfeitures')->insert($row('FF000001'));
 
     expect(fn () => DB::table('forfeitures')->insert($row('FF000002')))->toThrow(QueryException::class);
+});
+
+it('refuses to upgrade a database that still has Same Ticket loans', function () {
+    // Temporary tables hide the real ones for this connection, so nothing real is altered.
+    DB::statement('CREATE TEMPORARY TABLE pawn_tickets (loan_process VARCHAR(10))');
+    DB::statement('CREATE TEMPORARY TABLE pawn_schemes (interest_method VARCHAR(20))');
+    try {
+        DB::table('pawn_tickets')->insert(['loan_process' => 'classic']);
+        $migration = require database_path('migrations/2026_12_21_100000_drop_same_ticket_loans.php');
+
+        expect(fn () => $migration->up())->toThrow(RuntimeException::class, 'still has 1 Same Ticket loans')
+            ->and(DB::table('pawn_tickets')->value('loan_process'))->toBe('classic');
+    } finally {
+        DB::statement('DROP TEMPORARY TABLE pawn_tickets, pawn_schemes');
+    }
 });

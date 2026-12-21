@@ -90,7 +90,7 @@ it('shows the cash book and closes the day, after which nothing more can be post
     api_('POST', '/accounting/day-closings', ['date' => today()->toDateString(), 'physical_cash' => 59990], $this->cashier)
         ->assertOk()->assertJsonPath('data.variance', '-10.00')->assertJsonPath('data.status', 'closed');
 
-    api_('POST', '/pawn-tickets', ['customer_id' => $this->customer->id, 'items' => [item()], 'amount' => 1000, 'months' => 1])
+    api_('POST', '/loans', ['customer_id' => $this->customer->id, 'items' => [item()], 'scheme_id' => anyScheme()->id, 'amount' => 1000, 'months' => 1])
         ->assertStatus(422)->assertJsonValidationErrors('date');
 
     api_('POST', '/accounting/day-closings/reopen', ['date' => today()->toDateString(), 'reason' => 'Late pawn'], $this->accountant)->assertOk();
@@ -104,9 +104,11 @@ it('produces a balanced trial balance, P&L and balance sheet', function () {
     api_('POST', '/accounting/journals', ['entry_date' => today()->toDateString(), 'narration' => 'Capital', 'lines' => [
         ['account_id' => acc('cash'), 'debit' => 200000], ['account_id' => acc('capital'), 'credit' => 200000],
     ]], $this->accountant);
+    newScheme(['service_charge' => 60]);
     $t = pawn(40000, 3);
-    Carbon::setTestNow('2026-11-15 09:00:00');                         // day 6 → 1% = 400, service 60
-    api_('POST', "/pawn-tickets/{$t['id']}/redemption", [])->assertCreated();
+    Carbon::setTestNow('2026-11-15 09:00:00');                         // month 1 → 2% = 800, service 60
+    openDay();
+    api_('POST', "/loans/{$t['id']}/redemption", [])->assertCreated();
     $v = expenseVoucher(2500)->json('data');
     api_('POST', "/accounting/vouchers/{$v['id']}/approve", [], $this->accountant);
 
@@ -114,14 +116,14 @@ it('produces a balanced trial balance, P&L and balance sheet', function () {
     expect($tb['balanced'])->toBeTrue()->and($tb['total_debit'])->toBe($tb['total_credit']);
 
     $pl = api_('GET', '/accounting/profit-and-loss?from=2026-11-01&to=2026-11-30', [], $this->accountant)->json('data');
-    expect($pl['total_income'])->toBe('460.00')                          // interest 400 + service 60
+    expect($pl['total_income'])->toBe('860.00')                          // interest 800 + service 60
         ->and($pl['total_expenses'])->toBe('2500.00')
-        ->and($pl['net_profit'])->toBe('-2040.00');
+        ->and($pl['net_profit'])->toBe('-1640.00');
 
     $bs = api_('GET', '/accounting/balance-sheet', [], $this->accountant)->json('data');
     expect($bs['balanced'])->toBeTrue()
-        ->and($bs['total_assets'])->toBe('197960.00')                    // 200,000 − 40,000 + 40,460 − 2,500
-        ->and($bs['current_profit'])->toBe('-2040.00');
+        ->and($bs['total_assets'])->toBe('198360.00')                    // 200,000 − 40,000 + 40,860 − 2,500
+        ->and($bs['current_profit'])->toBe('-1640.00');
 });
 
 it('needs permission for all-branch reports', function () {

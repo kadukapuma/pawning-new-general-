@@ -184,7 +184,7 @@ export function AppLayout() {
 function Shell() {
   const { can, user } = useAuth()
   const { pathname } = useLocation()
-  const menu = visibleNavigation(can, user)
+  const menu = visibleNavigation(can)
   const selected = useSelectedPage(menu)
   const [collapsed, setCollapsed] = useState(readCollapsedPref)
   const toggleLabel = collapsed ? 'Expand menu' : 'Shrink menu'
@@ -285,7 +285,7 @@ function Brand() {
     <>
       <Logo />
       <div className="leading-tight">
-        <p className="text-[15px] font-semibold tracking-tight">Sampath</p>
+        <p className="text-[15px] font-semibold tracking-tight">Pushpa</p>
         <p className="text-[11px] tracking-tight whitespace-nowrap text-sidebar-muted">Pawning · Gold loans</p>
       </div>
     </>

@@ -7,29 +7,20 @@ import { useApiMutation, useLookups } from '@/lib/hooks'
 import { formatMoney } from '@/lib/utils'
 import { useDayOpening } from './dayOpening'
 
-/** New Ticket loans: a manager confirms the rates and opens the day before any loan work. */
+/** A manager confirms the rates and opens the day before any loan work. */
 export function OpenDayPage() {
-  const { can, user, currentBranch } = useAuth()
+  const { can, currentBranch } = useAuth()
   const navigate = useNavigate()
   const day = useDayOpening()
   const { data: lookups } = useLookups()
   const [confirmed, setConfirmed] = useState(false)
   const open = useApiMutation<Record<string, never>>({ url: '/api/v1/day-opening', invalidate: [['day-opening']], success: 'Day opened' })
 
-  if (!user?.has_new_loans) {
-    return (
-      <div>
-        <PageHeader title="Open day" />
-        <p className="text-sm text-muted-foreground">Only New Ticket loans need an open day, and this branch has none.</p>
-      </div>
-    )
-  }
-
   return (
     <div>
       <PageHeader
         title="Open day"
-        description={`Check today's rates for ${currentBranch?.name ?? 'this branch'}, then open the day. New Ticket loans, payments and renewals wait until this is done. Same Ticket loans are not affected.`}
+        description={`Check today's rates for ${currentBranch?.name ?? 'this branch'}, then open the day. Loans, payments, renewals and redemptions wait until this is done.`}
         actions={
           can('karat_rates.manage') && (
             <Button variant="secondary" onClick={() => navigate('/masters/karats')}><Pencil className="size-4" /> Change rates</Button>

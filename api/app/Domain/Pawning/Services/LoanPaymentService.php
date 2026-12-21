@@ -1,25 +1,22 @@
 <?php
 
-namespace App\Domain\Pawning\NewProcess;
+namespace App\Domain\Pawning\Services;
 
 use App\Domain\Core\Support\Money;
 use App\Domain\Forfeit\Models\ForfeitPromise;
 use App\Domain\Pawning\Models\PawnTicket;
 use App\Domain\Pawning\Models\PawnTicketEvent;
 use App\Domain\Pawning\Models\PawnTransaction;
-use App\Domain\Pawning\Services\TicketActionSupport;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
  * Take payment: all interest and letter postage due, then any part of the
  * loan. The receipt number, due date and scheme stay the same. Allowed on
- * blocked tickets, like classic part payments.
+ * blocked tickets.
  */
 class LoanPaymentService extends TicketActionSupport
 {
-    use NewLoanAction;
-
     public function quote(PawnTicket $ticket, string $amount, string $discount = '0'): array
     {
         $this->assertOpen($ticket, true);

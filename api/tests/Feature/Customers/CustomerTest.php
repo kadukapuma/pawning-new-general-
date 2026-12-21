@@ -21,7 +21,7 @@ function customerPayload(array $overrides = []): array
 /** Insert an active ticket for exposure tests. */
 function activeTicket(Customer $c, float $principal, string $no): void
 {
-    $scheme = DB::table('pawn_schemes')->where('code', 'A')->first();
+    $scheme = anyScheme();
     DB::table('pawn_tickets')->insert([
         'branch_id' => branch('001')->id, 'customer_id' => $c->id, 'scheme_id' => $scheme->id,
         'scheme_version_id' => DB::table('pawn_scheme_versions')->where('scheme_id', $scheme->id)->value('id'),

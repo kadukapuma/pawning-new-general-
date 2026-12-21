@@ -1,11 +1,9 @@
 <?php
 
-namespace App\Domain\Pawning\NewProcess;
+namespace App\Domain\Pawning\Services;
 
 use App\Domain\Accounting\Services\DayOpeningService;
-use App\Domain\Core\Services\FeatureService;
 use App\Domain\Core\Support\BranchContext;
-use App\Domain\Core\Support\Feature;
 use App\Domain\Core\Support\Money;
 use App\Domain\Customers\Models\Customer;
 use App\Domain\Customers\Services\CustomerExposure;
@@ -14,15 +12,12 @@ use App\Domain\Pawning\Calculation\SchemeSelector;
 use App\Domain\Pawning\Calculation\Valuation;
 use App\Domain\Pawning\Models\LoanApproval;
 use App\Domain\Pawning\Models\PawnTicket;
-use App\Domain\Pawning\Services\ItemValuer;
-use App\Domain\Pawning\Services\LoanPreview;
-use App\Domain\Pawning\Services\PawnService;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
- * New loan of the new process. Staff choose the scheme; the maximum is a
+ * New loan. Staff choose the scheme; the maximum is a
  * percentage of market value. Above the maximum or the staff member's own
  * limit, a LoanApproval is created instead and no money moves.
  */
@@ -34,7 +29,6 @@ class LoanService
         private CustomerExposure $exposure,
         private PawnService $pawns,
         private DayOpeningService $day,
-        private FeatureService $features,
         private BranchContext $branch,
     ) {}
 
@@ -60,8 +54,6 @@ class LoanService
      */
     public function create(array $data): PawnTicket|LoanApproval
     {
-        $this->assertNotStopped();
-
         return DB::transaction(function () use ($data) {
             $p = $this->prepare($data);
             $reasons = $this->approvalReasons($p['amount'], $p['max_loan']);
@@ -86,7 +78,6 @@ class LoanService
     /** Pay out an approved request. Called by LoanApprovalService with the row locked. */
     public function completeApproved(LoanApproval $approval): PawnTicket
     {
-        $this->assertNotStopped();
         $p = $this->prepare($approval->payload);
         LoanApprovalService::assertMaximumUnchanged($approval, $p['max_loan']);
 
@@ -97,7 +88,7 @@ class LoanService
     {
         return $this->pawns->persist(
             $p['customer'], $p['valuation'], $p['version'], $p['amount'], (int) $data['months'], CarbonImmutable::today(),
-            false, null, $data['remarks'] ?? null, ['loan_process' => PawnTicket::PROCESS_NEW],
+            false, null, $data['remarks'] ?? null,
         );
     }
 
@@ -137,12 +128,5 @@ class LoanService
         }
 
         return $reasons;
-    }
-
-    private function assertNotStopped(): void
-    {
-        if (! $this->features->enabled(Feature::NewLoanProcess, $this->branch->requireId())) {
-            throw ValidationException::withMessages(['loan_process' => 'New Ticket loans are turned off in this branch. Reload the page and try again.']);
-        }
     }
 }

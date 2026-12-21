@@ -13,7 +13,7 @@ class CompanyAndBranchSeeder extends Seeder
         $now = now();
 
         DB::table('companies')->updateOrInsert(['id' => 1], [
-            'name' => 'Sampath Pawning Center',
+            'name' => 'Pushpa Pawning',
             'address' => 'No 194/1/1, Prime Land, Bandaranayaka Court, Nugegoda',
             'phone' => '0452288151',
             'phone2' => '0774730098',

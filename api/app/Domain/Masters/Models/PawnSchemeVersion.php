@@ -17,8 +17,8 @@ class PawnSchemeVersion extends Model
 
     /** Editable terms (everything except keys and audit columns). */
     public const TERMS = [
-        'min_amount', 'max_amount', 'valid_days', 'max_term_months', 'max_loan_percent',
-        'period1_days', 'rate1', 'period2_days', 'rate2', 'period3_days', 'rate3', 'penalty_rate_monthly',
+        'min_amount', 'max_amount', 'max_term_months', 'max_loan_percent',
+        'rate3',   // monthly rate
         'service_charge', 'service_charge_below_threshold', 'service_charge_above_percent', 'service_charge_threshold',
         'document_charge', 'stamp_duty', 'postage_charge',
         'letter_1_days', 'letter_2_days', 'letter_3_days', 'forfeit_reminder_days',
@@ -35,10 +35,7 @@ class PawnSchemeVersion extends Model
             'min_amount' => 'decimal:2',
             'max_amount' => 'decimal:2',
             'max_loan_percent' => 'decimal:4',
-            'rate1' => 'decimal:4',
-            'rate2' => 'decimal:4',
             'rate3' => 'decimal:4',
-            'penalty_rate_monthly' => 'decimal:4',
             'service_charge' => 'decimal:2',
             'service_charge_below_threshold' => 'decimal:2',
             'service_charge_above_percent' => 'decimal:4',
@@ -47,11 +44,7 @@ class PawnSchemeVersion extends Model
             'stamp_duty' => 'decimal:2',
             'postage_charge' => 'decimal:2',
             'min_capital_after_part_payment' => 'decimal:2',
-            'valid_days' => 'integer',
             'max_term_months' => 'integer',
-            'period1_days' => 'integer',
-            'period2_days' => 'integer',
-            'period3_days' => 'integer',
             'letter_1_days' => 'integer',
             'letter_2_days' => 'integer',
             'letter_3_days' => 'integer',

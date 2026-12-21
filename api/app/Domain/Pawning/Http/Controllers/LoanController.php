@@ -5,23 +5,24 @@ namespace App\Domain\Pawning\Http\Controllers;
 use App\Domain\Pawning\Http\Resources\PawnTicketResource;
 use App\Domain\Pawning\Models\LoanApproval;
 use App\Domain\Pawning\Models\PawnTicket;
-use App\Domain\Pawning\NewProcess\LoanApprovalService;
-use App\Domain\Pawning\NewProcess\LoanPaymentService;
-use App\Domain\Pawning\NewProcess\LoanRedemptionService;
-use App\Domain\Pawning\NewProcess\LoanRenewalService;
-use App\Domain\Pawning\NewProcess\LoanReversalService;
-use App\Domain\Pawning\NewProcess\LoanService;
+use App\Domain\Pawning\Services\LoanApprovalService;
+use App\Domain\Pawning\Services\LoanPaymentService;
+use App\Domain\Pawning\Services\RedemptionService;
+use App\Domain\Pawning\Services\LoanRenewalService;
+use App\Domain\Pawning\Services\LoanReversalService;
+use App\Domain\Pawning\Services\LoanService;
 use App\Domain\Sms\Services\SlipNotifier;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
-/** Actions of the new loan process. Viewing and searching tickets stays in PawnTicketController. */
+/** Loan actions. Viewing and searching tickets stays in PawnTicketController. */
 class LoanController extends Controller
 {
+    /** Also values the articles of an opening ticket. */
     public function quote(Request $request, LoanService $s): JsonResponse
     {
-        $this->authorize('pawn.create');
+        abort_unless($request->user()->canAny(['pawn.create', 'pawn.create_opening']), 403);
         $d = $request->validate(PawnTicketController::itemRules() + [
             'scheme_id' => ['nullable', 'integer', 'exists:pawn_schemes,id'],
             'amount' => ['nullable', 'numeric', 'min:0'],
@@ -71,7 +72,7 @@ class LoanController extends Controller
         return response()->json(['data' => $txn], 201);
     }
 
-    public function redemptionQuote(Request $request, PawnTicket $ticket, LoanRedemptionService $s): JsonResponse
+    public function redemptionQuote(Request $request, PawnTicket $ticket, RedemptionService $s): JsonResponse
     {
         $this->authorize('pawn.redeem');
         $d = $request->validate(['discount' => ['nullable', 'numeric', 'min:0']]);
@@ -79,7 +80,7 @@ class LoanController extends Controller
         return $this->respond($s->quote($ticket, (string) ($d['discount'] ?? 0)));
     }
 
-    public function redeem(Request $request, PawnTicket $ticket, LoanRedemptionService $s, SlipNotifier $slips): JsonResponse
+    public function redeem(Request $request, PawnTicket $ticket, RedemptionService $s, SlipNotifier $slips): JsonResponse
     {
         $this->authorize('pawn.redeem');
         $d = $request->validate([

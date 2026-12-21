@@ -1,4 +1,4 @@
-# Sampath Pawning — Database Design
+# Pushpa Pawning — Database Design
 
 MySQL 8.4 · `utf8mb4_unicode_ci` · InnoDB · timezone Asia/Colombo.
 Source of truth for the migrations written in phase 2. Rationale and old→new mapping: see `REBUILD_PLAN_AND_DB_DESIGN.md`.
@@ -94,8 +94,8 @@ Conventions: `id` bigint unsigned AI on every table; FKs `->constrained()->restr
 | `article_categories` | name, metal varchar(10) (gold/silver/other), is_active | UQ(name) |
 | `article_types` | category_id FK, code, name, is_active | UQ(code), UQ(category_id, name) |
 | `article_conditions` | name, is_active | UQ(name) |
-| `pawn_schemes` | code ('A','B','C','SILVER','D'), name, metal, interest_method (tiered / monthly_penalty / silver), is_active, timestamps | UQ(code) |
-| `pawn_scheme_versions` (immutable) | scheme_id FK, effective_from date, effective_to date null, min_amount, max_amount null, valid_months tinyint, valid_days smallint, period1_days, rate1, period2_days, rate2, period3_days, rate3, penalty_rate_monthly, document_charge, stamp_duty, service_charge_flat, service_charge_threshold, service_charge_percent, postage_charge, letter_1_days, letter_2_days, letter_3_days, forfeit_reminder_days (default 21), min_capital_after_part_payment (1000), max_term_months (12), created_by, created_at | IX(scheme_id, effective_from, effective_to), IX(effective_from, min_amount) |
+| `pawn_schemes` | code, name, metal (gold / silver), is_active, timestamps | UQ(code) |
+| `pawn_scheme_versions` (immutable) | scheme_id FK, effective_from date, effective_to date null, min_amount, max_amount null, max_term_months, max_loan_percent, rate3 (monthly rate), document_charge, stamp_duty, service_charge_flat, service_charge_threshold, service_charge_percent, postage_charge, letter_1_days, letter_2_days, letter_3_days, forfeit_reminder_days (default 21), min_capital_after_part_payment (1000), max_term_months (12), created_by, created_at | IX(scheme_id, effective_from, effective_to), IX(effective_from, min_amount) |
 
 ### 3.3 Customers
 | Table | Columns | Indexes |
@@ -110,8 +110,9 @@ One customer record globally (old allowed same NIC per branch — causes duplica
 - branch_id FK, customer_id FK, scheme_id FK, scheme_version_id FK (frozen interest terms — versions are immutable, so no 20-column snapshot)
 - receipt_no, ticket_no, stock_no (varchar 20, per-branch sequences)
 - pawn_date date, cycle_start_date date, maturity_date date, valid_months tinyint
-- gross_weight, net_weight (10,3); assessed_value, market_value, principal_original, principal_current, interest_carried, interest_paid_cycle (15,2)
-- status (active / redeemed / forfeited / cancelled), arrears_stage (none / letter_1 / letter_2 / letter_3 / reminder / forfeit_queued), letter_cycle smallint default 1
+- gross_weight, net_weight (10,3); assessed_value, market_value, principal_original, principal_current (15,2)
+- renewed_from_id FK self null (ticket this one was renewed from), interest_months_paid smallint, letter_charges_paid
+- status (active / redeemed / renewed / forfeited / cancelled), arrears_stage (none / letter_1 / letter_2 / letter_3 / reminder / forfeit_queued), letter_cycle smallint default 1
 - is_blocked, blocked_at, blocked_by FK, block_reason
 - forfeit_queued_at, redeemed_at, forfeited_at, cancelled_at, cancelled_by FK, cancel_reason
 - is_opening bool, legacy_receipt_no null
@@ -123,9 +124,9 @@ One customer record globally (old allowed same NIC per branch — causes duplica
 - IX(pawn_ticket_id), IX(status), IX(karat_id)
 
 **`pawn_transactions`** (one table replaces t_pawn_trans, t_pawn_payments, t_redeem_sums, t_repawning_sums, t_forfeit_sums, t_customer_accounts)
-- branch_id FK, pawn_ticket_id FK, txn_no varchar(20), type (pawn / part_payment / renewal / redemption / forfeit / letter_charge / rounding / cancellation / reversal)
+- branch_id FK, pawn_ticket_id FK, txn_no varchar(20), type (pawn / opening / part_payment / renewal / renewal_in / redemption / rounding / reversal)
 - txn_at datetime, business_date date, interest_days smallint
-- principal_before, interest_due, interest_paid, interest_capitalised, service_charge, postage_charge, document_charge, stamp_duty, discount, principal_paid, principal_added, principal_after, cash_received, cash_paid (all 15,2)
+- principal_before, interest_due, interest_paid, service_charge, postage_charge, document_charge, stamp_duty, discount, principal_paid, principal_added, principal_after, cash_received, cash_paid (all 15,2)
 - new_maturity_date null, new_scheme_version_id FK null, payment_method (cash / cheque / bank), cheque_id FK null
 - reversal_of_id FK self null, journal_entry_id FK null, remarks, created_by
 - Indexes: **UQ(branch_id, txn_no)**, IX(pawn_ticket_id, txn_at), IX(branch_id, type, business_date), IX(created_by, business_date), IX(journal_entry_id)
@@ -161,7 +162,7 @@ One customer record globally (old allowed same NIC per branch — causes duplica
 | `vouchers` (payment voucher, general receipt, expense, petty cash) | branch_id FK, voucher_no, type, voucher_date, party_name, account_id FK, cash_account_id FK, amount, description, status (draft/pending/approved/rejected/posted), requested_by, approved_by, approved_at, attachment_path, journal_entry_id FK | UQ(branch_id, voucher_no), IX(branch_id, status, voucher_date), IX(type, voucher_date) |
 
 System accounts seeded by `system_key`: `cash`, `pawn_loans_receivable`, `interest_income`, `service_charge_income`, `postage_income`, `document_charge_income`, `stamp_duty_payable`, `discount_allowed`, `rounding`, `forfeited_stock`, `sales_income`, `cost_of_sales`, `cheques_in_hand`.
-Posting examples: Pawn → Dr Loans / Cr Cash. Redemption → Dr Cash, Dr Discount / Cr Loans, Cr Interest Income, Cr Service, Cr Postage. Capitalised interest → Dr Loans / Cr Interest Income. Forfeit → Dr Forfeited Stock / Cr Loans (+ accrued interest per policy).
+Posting examples: Pawn → Dr Loans / Cr Cash. Redemption → Dr Cash, Dr Discount / Cr Loans, Cr Interest Income, Cr Service, Cr Postage. Forfeit → Dr Forfeited Stock / Cr Loans (+ accrued interest per policy).
 
 ### 3.7 Banking
 | Table | Columns | Indexes |
@@ -201,9 +202,10 @@ Posting examples: Pawn → Dr Loans / Cr Cash. Redemption → Dr Cash, Dr Discou
 | `…200007_create_ledger_and_voucher_tables` | journal_lines, day_closings, vouchers |
 | `…200008_create_forfeit_inventory_sales_tables` | forfeitures, stock_transfer_batches, inventory_items, stock_movements, sales_invoices, sales_invoice_lines |
 | `…200009_create_reconciliation_and_document_tables` | bank_reconciliations, bank_reconciliation_lines, printed_documents |
-| `2026_12_15_100000_create_branch_features_table` | branch_features (Feature Control, per branch; no row = off) |
+| `2026_12_15_100000_create_branch_features_table` | branch_features (dropped again below) |
 | `2026_12_15_100001_add_new_loan_process` | day_openings, loan_approvals; new columns on pawn_scheme_versions, pawn_tickets, pawn_transactions, users |
-| `2026_12_16_100000_create_pawn_scheme_branches_table` | pawn_scheme_branches (branches that may use a New Ticket scheme) |
+| `2026_12_16_100000_create_pawn_scheme_branches_table` | pawn_scheme_branches (branches that may use a scheme) |
+| `2026_12_21_100000_drop_same_ticket_loans` | drops everything only the old "Same Ticket" loans used, and branch_features. Refuses to run while a database still has such loans or schemes |
 
 Result: 58 tables (44 business + 14 framework), all InnoDB / `utf8mb4_unicode_ci`, 118 foreign keys, 234 indexes.
 Column helpers (`money`, `weight`, `rate`, `status`, `userRef`, `userStamps`, `branchRef`) are Blueprint macros in `app/Providers/AppServiceProvider.php`.
@@ -215,12 +217,12 @@ Column helpers (`money`, `weight`, `rate`, `status`, `userRef`, `userStamps`, `b
 - `customers.full_name` is a stored generated column; `customers.other_id` was renamed `other_identification`.
 - Morph-style columns (`source_type/source_id`, `reference_type/reference_id`, `auditable_*`, `documentable_*`) have indexes but no FK by design.
 
-**Seed data** (`php artisan migrate:fresh --seed`) — reference data only, no customers/tickets:
-- 7 roles / 39 permissions; super admin `admin` (password from `SEED_ADMIN_PASSWORD` in `.env`) with access to both branches.
+**Seed data** (`php artisan migrate --seed`) — reference data only, no customers/tickets:
+- 8 roles / 48 permissions; super admin `admin` (password from `SEED_ADMIN_PASSWORD` in `.env`) with access to both branches.
 - Company + branches 001 Balangoda, 002 Rathnapura.
 - From the old DB (`database/seeders/data/*.json`): 16 karat grades with rates, 24 categories, 169 article types, 16 conditions. Old A2 assess rate 2,900,000 corrected to 290,000.
-- Schemes A / B / C / SILVER with the terms active in the old system on 2026-10-06 (Silver `valid_days` set to 30, the old code's fallback).
+- No pawn schemes: staff add the real gold and silver schemes in the app.
 - 13 account groups, 29 accounts (18 system accounts keyed by `system_key`).
-- 21 document sequences per branch.
+- 20 document sequences per branch.
 
 **Tests**: `api/tests/Feature/Database` (74 tests) run on MySQL database `sampath_new_testing`; `TestCase` refuses any database not ending in `_testing`.

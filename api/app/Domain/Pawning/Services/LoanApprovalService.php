@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Domain\Pawning\NewProcess;
+namespace App\Domain\Pawning\Services;
 
 use App\Domain\Core\Support\Money;
 use App\Domain\Pawning\Models\LoanApproval;

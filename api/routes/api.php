@@ -8,7 +8,6 @@ use App\Domain\Banking\Http\Controllers\BankController;
 use App\Domain\Core\Http\Controllers\AuditLogController;
 use App\Domain\Core\Http\Controllers\AuthController;
 use App\Domain\Core\Http\Controllers\BranchAdminController;
-use App\Domain\Core\Http\Controllers\FeatureController;
 use App\Domain\Core\Http\Controllers\HelpDeskController;
 use App\Domain\Core\Http\Controllers\UserAdminController;
 use App\Domain\Customers\Http\Controllers\CustomerController;
@@ -70,23 +69,14 @@ Route::prefix('v1')->group(function () {
 
         // --- Pawning --------------------------------------------------------
         Route::get('/customers/{customer}/tickets', [PawnTicketController::class, 'forCustomer']);
-        Route::post('/pawn-tickets/quote', [PawnTicketController::class, 'quote']);
         Route::post('/pawn-tickets/opening', [PawnTicketController::class, 'storeOpening']);
         Route::get('/pawn-tickets', [PawnTicketController::class, 'index']);
-        Route::post('/pawn-tickets', [PawnTicketController::class, 'store']);
         Route::get('/pawn-tickets/{ticket}', [PawnTicketController::class, 'show']);
         Route::get('/pawn-tickets/{ticket}/statement', [PawnTicketController::class, 'statement']);
-        Route::get('/pawn-tickets/{ticket}/part-payment/quote', [PawnTicketController::class, 'partPaymentQuote']);
-        Route::post('/pawn-tickets/{ticket}/part-payment', [PawnTicketController::class, 'partPayment']);
-        Route::get('/pawn-tickets/{ticket}/renewal/quote', [PawnTicketController::class, 'renewalQuote']);
-        Route::post('/pawn-tickets/{ticket}/renewal', [PawnTicketController::class, 'renew']);
-        Route::get('/pawn-tickets/{ticket}/redemption/quote', [PawnTicketController::class, 'redemptionQuote']);
-        Route::post('/pawn-tickets/{ticket}/redemption', [PawnTicketController::class, 'redeem']);
-        Route::post('/pawn-tickets/{ticket}/cancel', [PawnTicketController::class, 'cancel']);
         Route::put('/pawn-tickets/{ticket}/block', [PawnTicketController::class, 'block']);
         Route::get('/pawn-transactions/{id}', [PawnTicketController::class, 'transaction']);
 
-        // --- New loan process (per branch, see Feature Control) ---------------------
+        // --- Loans ----------------------------------------------------------
         Route::get('/day-opening', [DayOpeningController::class, 'show']);
         Route::post('/day-opening', [DayOpeningController::class, 'store']);
         Route::post('/loans/quote', [LoanController::class, 'quote']);
@@ -102,10 +92,6 @@ Route::prefix('v1')->group(function () {
         Route::post('/loan-approvals/{approval}/approve', [LoanController::class, 'approve']);
         Route::post('/loan-approvals/{approval}/reject', [LoanController::class, 'reject']);
         Route::post('/loan-approvals/{approval}/complete', [LoanController::class, 'complete']);
-
-        // --- Developer ---------------------------------------------------------------
-        Route::get('/developer/features', [FeatureController::class, 'index']);
-        Route::put('/developer/features/{branch}/{feature}', [FeatureController::class, 'update']);
 
         // --- Arrears & forfeit -------------------------------------------------
         Route::get('/arrears/letters/due', [ArrearsController::class, 'due']);

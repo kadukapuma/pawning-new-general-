@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Domain\Pawning\NewProcess;
+namespace App\Domain\Pawning\Services;
 
 use App\Domain\Accounting\Models\JournalEntry;
 use App\Domain\Accounting\Services\DayOpeningService;
@@ -8,28 +8,21 @@ use App\Domain\Forfeit\Models\ForfeitPromise;
 use App\Domain\Pawning\Models\PawnTicket;
 use App\Domain\Pawning\Models\PawnTicketEvent;
 use App\Domain\Pawning\Models\PawnTransaction;
-use App\Domain\Pawning\Services\TicketActionSupport;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Undo the latest transaction of a new-process loan. The journal is reversed
+ * Undo the latest transaction of a loan. The journal is reversed
  * on today's date, the ticket goes back to its stored state, and both the
  * original and the reversal stay in the history.
  */
 class LoanReversalService extends TicketActionSupport
 {
-    protected function process(): ?string
-    {
-        return PawnTicket::PROCESS_NEW;
-    }
-
     /** @return PawnTicket the ticket that is current again (or the cancelled one, for a new loan) */
     public function reverse(int $ticketId, string $reason): PawnTicket
     {
         return DB::transaction(function () use ($ticketId, $reason) {
             $ticket = PawnTicket::lockForUpdate()->findOrFail($ticketId);
-            $this->assertProcess($ticket);
             app(DayOpeningService::class)->assertOpen($ticket->branch_id);
             $txn = $this->latest($ticket);
 
@@ -40,7 +33,7 @@ class LoanReversalService extends TicketActionSupport
             }
 
             match ($txn->type) {
-                PawnTransaction::PAWN => $this->cancelLoan($ticket, $txn, $reason),
+                PawnTransaction::PAWN, PawnTransaction::OPENING => $this->cancelLoan($ticket, $txn, $reason),
                 PawnTransaction::PART_PAYMENT, PawnTransaction::REDEMPTION => $this->undo($ticket, $txn, $reason),
                 PawnTransaction::ROUNDING => $this->undoRoundedRedemption($ticket, $txn, $reason),
                 PawnTransaction::RENEWAL => $this->undoRenewal($ticket, $txn, $reason),

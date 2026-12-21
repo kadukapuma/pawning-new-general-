@@ -19,7 +19,7 @@ type Answer = { text: string; to?: string; link?: string; tab?: 'Create ticket' 
 export function answerQuestion(prompt: string, can: (permission: string) => boolean): Answer {
   const text = prompt.trim()
   if (/\bwhat(?:'s| is| does)\s+(?:(?:a|the|this)\s+)?(?:pawning|pawn ticket|system)\b/i.test(text))
-    return { text: 'In Sampath Pawning, a customer pledges an item for a loan. The pawn ticket records the customer, pledged items and loan details. Staff use that ticket to look up the loan, record payments, renew it or redeem the items.', tab: 'Guides', link: 'Browse guides' }
+    return { text: 'In Pushpa Pawning, a customer pledges an item for a loan. The pawn ticket records the customer, pledged items and loan details. Staff use that ticket to look up the loan, record payments, renew it or redeem the items.', tab: 'Guides', link: 'Browse guides' }
   if (/\b(announcements?|updates|news)\b/i.test(text))
     return { text: 'Open Updates to read site announcements. Choose Mark as read after reviewing one.', tab: 'Announcements', link: 'Updates' }
   const support = /\b(support|help[\s-]?desk|site tickets?|bugs?|issues|requests?)\b|\b(?:an|the|my|report)\s+issue\b/i.test(text)

@@ -7,13 +7,9 @@ use App\Domain\Customers\Models\Customer;
 use App\Domain\Pawning\Http\Resources\PawnTicketResource;
 use App\Domain\Pawning\Models\PawnTicket;
 use App\Domain\Pawning\Models\PawnTransaction;
-use App\Domain\Pawning\Services\PartPaymentService;
 use App\Domain\Pawning\Services\PawnService;
-use App\Domain\Pawning\Services\RedemptionService;
-use App\Domain\Pawning\Services\RenewalService;
 use App\Domain\Pawning\Services\TicketAdminService;
 use App\Domain\Pawning\Services\TicketCalculator;
-use App\Domain\Sms\Services\SlipNotifier;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\ListsTables;
 use Illuminate\Http\JsonResponse;
@@ -104,33 +100,7 @@ class PawnTicketController extends Controller
         ]]);
     }
 
-    // ------------------------------------------------------------------ new pawn
-
-    public function quote(Request $request, PawnService $service): JsonResponse
-    {
-        $this->authorize('pawn.create');
-        $data = $request->validate($this->itemRules() + [
-            'amount' => ['nullable', 'numeric', 'min:0'], 'months' => ['nullable', 'integer', 'min:1', 'max:60'],
-        ]);
-
-        return response()->json(['data' => $service->quote($data['items'], isset($data['amount']) ? (string) $data['amount'] : null, isset($data['months']) ? (int) $data['months'] : null)]);
-    }
-
-    public function store(Request $request, PawnService $service, SlipNotifier $slips): JsonResponse
-    {
-        $this->authorize('pawn.create');
-        $data = $request->validate($this->itemRules() + [
-            'customer_id' => ['required', 'integer', 'exists:customers,id'],
-            'amount' => ['required', 'numeric', 'min:100', 'max:99999999'],
-            'months' => ['required', 'integer', 'min:1', 'max:60'],
-            'remarks' => ['nullable', 'string', 'max:500'],
-        ]);
-
-        $ticket = $service->create($data);
-        $slips->afterTransaction($ticket->transactions()->first());
-
-        return $this->created($ticket);
-    }
+    // ------------------------------------------------------------------ opening ticket
 
     public function storeOpening(Request $request, PawnService $service): JsonResponse
     {
@@ -139,7 +109,9 @@ class PawnTicketController extends Controller
             'customer_id' => ['required', 'integer', 'exists:customers,id'],
             'principal' => ['required', 'numeric', 'min:1', 'max:99999999'],
             'pawn_date' => ['required', 'date', 'before_or_equal:today'],
+            'scheme_id' => ['required', 'integer', 'exists:pawn_schemes,id'],
             'months' => ['required', 'integer', 'min:1', 'max:60'],
+            'interest_months_paid' => ['nullable', 'integer', 'min:0', 'max:600'],
             'legacy_receipt_no' => ['required', 'string', 'max:30'],
             'remarks' => ['nullable', 'string', 'max:500'],
         ]);
@@ -148,80 +120,6 @@ class PawnTicketController extends Controller
     }
 
     // ------------------------------------------------------------------ actions
-
-    public function partPaymentQuote(Request $request, PawnTicket $ticket, PartPaymentService $s): JsonResponse
-    {
-        $this->authorize('pawn.part_payment');
-        $d = $request->validate(['amount' => ['required', 'numeric', 'min:0'], 'discount' => ['nullable', 'numeric', 'min:0'], 'months' => ['nullable', 'integer', 'min:1']]);
-
-        return $this->quoteResponse($s->quote($ticket, (string) $d['amount'], (string) ($d['discount'] ?? 0), (int) ($d['months'] ?? 1)));
-    }
-
-    public function partPayment(Request $request, PawnTicket $ticket, PartPaymentService $s, SlipNotifier $slips): JsonResponse
-    {
-        $this->authorize('pawn.part_payment');
-        $d = $request->validate([
-            'amount' => ['required', 'numeric', 'gt:0'], 'discount' => ['nullable', 'numeric', 'min:0'],
-            'months' => ['required', 'integer', 'min:1'], 'remarks' => ['nullable', 'string', 'max:500'],
-        ]);
-        $txn = $s->pay($ticket->id, (string) $d['amount'], (string) ($d['discount'] ?? 0), (int) $d['months'], $d['remarks'] ?? null);
-
-        $slips->afterTransaction($txn);
-
-        return response()->json(['data' => $txn], 201);
-    }
-
-    public function renewalQuote(Request $request, PawnTicket $ticket, RenewalService $s): JsonResponse
-    {
-        $this->authorize('pawn.renew');
-        $d = $request->validate(['extra_cash' => ['nullable', 'numeric', 'min:0'], 'discount' => ['nullable', 'numeric', 'min:0'], 'months' => ['nullable', 'integer', 'min:1']]);
-
-        return $this->quoteResponse($s->quote($ticket, (string) ($d['extra_cash'] ?? 0), (string) ($d['discount'] ?? 0), (int) ($d['months'] ?? 1)));
-    }
-
-    public function renew(Request $request, PawnTicket $ticket, RenewalService $s, SlipNotifier $slips): JsonResponse
-    {
-        $this->authorize('pawn.renew');
-        $d = $request->validate([
-            'extra_cash' => ['nullable', 'numeric', 'min:0'], 'discount' => ['nullable', 'numeric', 'min:0'],
-            'months' => ['required', 'integer', 'min:1'], 'remarks' => ['nullable', 'string', 'max:500'],
-        ]);
-        $txn = $s->renew($ticket->id, (string) ($d['extra_cash'] ?? 0), (string) ($d['discount'] ?? 0), (int) $d['months'], $d['remarks'] ?? null);
-
-        $slips->afterTransaction($txn);
-
-        return response()->json(['data' => $txn], 201);
-    }
-
-    public function redemptionQuote(Request $request, PawnTicket $ticket, RedemptionService $s): JsonResponse
-    {
-        $this->authorize('pawn.redeem');
-        $d = $request->validate(['discount' => ['nullable', 'numeric', 'min:0']]);
-
-        return $this->quoteResponse($s->quote($ticket, (string) ($d['discount'] ?? 0)));
-    }
-
-    public function redeem(Request $request, PawnTicket $ticket, RedemptionService $s, SlipNotifier $slips): JsonResponse
-    {
-        $this->authorize('pawn.redeem');
-        $d = $request->validate([
-            'discount' => ['nullable', 'numeric', 'min:0'], 'cash_received' => ['nullable', 'numeric', 'min:0'],
-            'remarks' => ['nullable', 'string', 'max:500'],
-        ]);
-        $txn = $s->redeem($ticket->id, (string) ($d['discount'] ?? 0), isset($d['cash_received']) ? (string) $d['cash_received'] : null, $d['remarks'] ?? null);
-
-        $slips->afterTransaction($txn);
-
-        return response()->json(['data' => $txn], 201);
-    }
-
-    public function cancel(Request $request, PawnTicket $ticket, TicketAdminService $s): PawnTicketResource
-    {
-        $this->authorize('pawn.cancel');
-        $reason = $request->validate(['reason' => ['required', 'string', 'max:500']])['reason'];
-
-        return new PawnTicketResource($s->cancel($ticket->id, $reason)->load(self::DETAIL));
-    }
 
     public function block(Request $request, PawnTicket $ticket, TicketAdminService $s): PawnTicketResource
     {
@@ -256,11 +154,5 @@ class PawnTicketController extends Controller
         return (new PawnTicketResource($ticket))
             ->withStatement($this->calculator->statement($ticket)->toArray())
             ->response()->setStatusCode(201);
-    }
-
-    /** Drop internal objects (keys starting with "_") from a quote. */
-    private function quoteResponse(array $quote): JsonResponse
-    {
-        return response()->json(['data' => array_filter($quote, fn ($k) => ! str_starts_with($k, '_'), ARRAY_FILTER_USE_KEY)]);
     }
 }

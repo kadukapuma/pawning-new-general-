@@ -42,7 +42,7 @@ const Receipt = ({ t }: { t: TicketRef }) => (
   <Link className="text-primary hover:underline" to={`/pawning/tickets/${t.id}`}>{t.receipt_no}</Link>
 )
 
-/** New Ticket loans above a limit. One person asks, another approves, then the cashier completes. */
+/** Loans above a limit. One person asks, another approves, then the cashier completes. */
 export function LoanApprovalsPage() {
   const { can, user } = useAuth()
   const navigate = useNavigate()

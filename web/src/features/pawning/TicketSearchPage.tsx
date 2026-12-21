@@ -1,11 +1,10 @@
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Badge, PageHeader } from '@/components/ui'
 import { DataTable, PersonCell } from '@/components/ui/DataTable'
-import { useAuth } from '@/features/auth/AuthProvider'
 import { useLookups } from '@/lib/hooks'
 import { useServerTable, type Column } from '@/lib/table'
 import { formatMoney } from '@/lib/utils'
-import { LOAN_TYPES, statusTone, type PawnTicket } from './types'
+import { statusTone, type PawnTicket } from './types'
 
 type Action = 'part-payment' | 'renewal' | 'redeem'
 
@@ -29,7 +28,7 @@ const COLUMNS: Column<PawnTicket>[] = [
   { id: 'stock_no', header: 'Stock', sort: true, value: (t) => t.stock_no, cell: (t) => t.stock_no, className: 'font-mono text-xs' },
   {
     id: 'scheme', header: 'Scheme', value: (t) => t.scheme?.code,
-    cell: (t) => <><Badge tone="primary">{t.scheme?.code}</Badge><div className="mt-0.5 text-xs text-muted-foreground">{LOAN_TYPES[t.loan_process].short}</div></>,
+    cell: (t) => <Badge tone="primary">{t.scheme?.code}</Badge>,
   },
   { id: 'pawn_date', header: 'Pawned', sort: true, value: (t) => t.pawn_date, cell: (t) => t.pawn_date },
   { id: 'maturity_date', header: 'Maturity', sort: true, value: (t) => t.maturity_date, cell: (t) => <span className={t.is_overdue ? 'font-medium text-destructive' : ''}>{t.maturity_date}</span> },
@@ -50,9 +49,7 @@ export function TicketSearchPage({ mode = 'search' }: { mode?: Action | 'search'
   const navigate = useNavigate()
   const [params] = useSearchParams()
   const { data: lookups } = useLookups()
-  const { user } = useAuth()
-  const showNewTicket = !!user && (user.new_ticket_enabled || user.has_new_loans)
-  const schemes = (lookups?.schemes ?? []).filter((s) => showNewTicket || s.interest_method !== 'started_month')
+  const schemes = lookups?.schemes ?? []
   const table = useServerTable<PawnTicket>({
     id: 'tickets',
     queryKey: ['tickets'],

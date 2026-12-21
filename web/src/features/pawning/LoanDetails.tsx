@@ -1,9 +1,8 @@
 import { CalendarClock, Coins, Percent, RefreshCw, type LucideIcon } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { Badge, Button, Card, Table, Td, Th } from '@/components/ui'
-import type { LoanType } from '@/features/auth/AuthProvider'
 import { cn, formatMoney } from '@/lib/utils'
-import { LOAN_TYPES, type LoanPreview } from './types'
+import type { LoanPreview } from './types'
 
 /** "2027-02-10" → "10 Feb 2027" */
 export const longDate = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
@@ -34,7 +33,7 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
 }
 
 /** Everything to explain to the customer before the loan is given. All amounts come from the API. */
-export function LoanDetails({ type, preview: p, stale }: { type: LoanType; preview: LoanPreview; stale: boolean }) {
+export function LoanDetails({ preview: p, stale }: { preview: LoanPreview; stale: boolean }) {
   const [all, setAll] = useState(false)
   const rows = all ? p.schedule : p.schedule.filter((r, i) => i < FIRST_ROWS || r.is_due_date)
   const hidden = p.schedule.length - rows.length
@@ -48,7 +47,6 @@ export function LoanDetails({ type, preview: p, stale }: { type: LoanType; previ
         <div className="mb-4 flex flex-wrap items-center gap-2">
           <Badge tone="primary">{p.scheme.code}</Badge>
           <span className="font-semibold">{p.scheme.name}</span>
-          <span className="text-sm text-muted-foreground">{LOAN_TYPES[type].name}</span>
         </div>
         <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4">
           <Fact label="Cash to customer">{formatMoney(p.amount)}</Fact>
@@ -58,20 +56,11 @@ export function LoanDetails({ type, preview: p, stale }: { type: LoanType; previ
         </dl>
       </div>
 
-      <Part icon={Percent} title="Interest rates">
-        <Table className={TIGHT}>
-          <thead><tr><Th>When</Th><Th className="text-right">Rate</Th><Th className="text-right">On this loan</Th></tr></thead>
-          <tbody>
-            {p.rates.map((r) => (
-              <tr key={r.when}>
-                <Td>{r.when}</Td>
-                <Td className="text-right whitespace-nowrap tabular-nums">{percent(r.rate)} <span className="text-xs text-muted-foreground">{r.unit}</span></Td>
-                <Td className="text-right font-medium whitespace-nowrap tabular-nums">{formatMoney(r.amount)}</Td>
-              </tr>
-            ))}
-          </tbody>
-        </Table>
-        <p className="mt-2 text-xs text-muted-foreground">Today is day 1.{p.rates.some((r) => r.unit === 'once') && ' A rate marked “once” is all the interest if the customer redeems in those days.'} These rates stay the same until {type === 'new' ? 'the ticket is renewed' : 'a renewal or part payment'}, even if the scheme changes.</p>
+      <Part icon={Percent} title="Interest">
+        <p className="text-sm">
+          <b className="font-medium">{percent(p.monthly_rate)}</b> for every month that has started: <b className="font-medium">{formatMoney(p.monthly_interest)}</b> a month on this loan.
+        </p>
+        <p className="mt-2 text-xs text-muted-foreground">The rate stays the same until the ticket is renewed, even if the scheme changes.</p>
       </Part>
 
       <Part icon={CalendarClock} title="What the customer pays to redeem">
@@ -87,9 +76,9 @@ export function LoanDetails({ type, preview: p, stale }: { type: LoanType; previ
             {rows.map((r) => (
               <tr key={r.date} className={cn(r.is_due_date && 'bg-primary/8')}>
                 <Td>
-                  <span className="whitespace-nowrap">{r.fixed ? 'Up to' : 'On'} {longDate(r.date)}</span>
+                  <span className="whitespace-nowrap">Up to {longDate(r.date)}</span>
                   <div className="text-xs text-muted-foreground">
-                    {r.months ? `${r.months} month${r.months === 1 ? '' : 's'}` : `day ${r.days}`}{r.is_due_date && ' · due date'}
+                    {r.months} month{r.months === 1 ? '' : 's'}{r.is_due_date && ' · due date'}
                   </div>
                 </Td>
                 <Td className="text-right whitespace-nowrap tabular-nums">
@@ -109,7 +98,6 @@ export function LoanDetails({ type, preview: p, stale }: { type: LoanType; previ
           <Button size="sm" variant="ghost" className="mt-2" onClick={() => setAll(!all)}>{all ? 'Show fewer dates' : `Show all dates (${hidden} more)`}</Button>
         )}
         {charges > 0 && <p className="mt-2 text-xs text-muted-foreground sm:hidden">The total includes charges of {formatMoney(charges)}.</p>}
-        {p.schedule.some((r) => !r.fixed) && <p className="mt-2 text-xs text-muted-foreground">Between the dates marked “On”, interest grows every day.</p>}
       </Part>
 
       <Part icon={Coins} title="Charges">
@@ -126,8 +114,8 @@ export function LoanDetails({ type, preview: p, stale }: { type: LoanType; previ
 
       <Part icon={RefreshCw} title="Renewal and late payment">
         <ul className="list-disc space-y-1.5 pl-5 text-sm">
-          <li>{LOAN_TYPES[type].text}</li>
-          <li>{type === 'new' ? 'A part payment must cover all interest due. The due date stays the same.' : 'On renewal, interest and charges are added to the loan. After a part payment, the ticket gets a new due date.'}</li>
+          <li>On renewal, the customer pays the interest, this ticket closes, and a new ticket opens for the remaining loan.</li>
+          <li>A part payment must cover all interest due. The due date stays the same.</li>
           <li>
             If not settled: letter 1 on {longDate(p.due_date)}, letter 2 after {letter2} more days, letter 3 after {letter3} more days. The articles can be forfeited {forfeit} days after letter 3.
           </li>

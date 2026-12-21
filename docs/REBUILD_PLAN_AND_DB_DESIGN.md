@@ -1,4 +1,4 @@
-# Sampath Pawning — Rebuild Plan (Laravel API + React SPA)
+# Pushpa Pawning — Rebuild Plan (Laravel API + React SPA)
 
 ## Context
 `D:\sampath_pawning\sampath-old` is a Laravel 9 + Blade/jQuery gold & silver pawn-broking system for 2 branches (001, 002). It works, but:

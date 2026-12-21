@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Domain\Pawning\NewProcess;
+namespace App\Domain\Pawning\Services;
 
 use App\Domain\Core\Support\Money;
 use App\Domain\Customers\Services\CustomerExposure;
@@ -12,8 +12,6 @@ use App\Domain\Pawning\Models\LoanApproval;
 use App\Domain\Pawning\Models\PawnTicket;
 use App\Domain\Pawning\Models\PawnTicketEvent;
 use App\Domain\Pawning\Models\PawnTransaction;
-use App\Domain\Pawning\Services\ItemValuer;
-use App\Domain\Pawning\Services\TicketActionSupport;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -25,8 +23,6 @@ use Illuminate\Validation\ValidationException;
  */
 class LoanRenewalService extends TicketActionSupport
 {
-    use NewLoanAction;
-
     public function quote(PawnTicket $ticket, ?int $schemeId, string $principalPayment = '0', string $discount = '0', int $months = 1): array
     {
         $this->assertOpen($ticket, false);
@@ -54,7 +50,7 @@ class LoanRenewalService extends TicketActionSupport
             'max_loan' => $max,
             'max_term' => $version?->max_term_months,
             'is_silver' => $valuation['is_silver'],
-            'new_maturity' => CycleDates::maturity(today(), $months, false, 0)->toDateString(),
+            'new_maturity' => CycleDates::maturity(today(), $months)->toDateString(),
             'approval_reasons' => $max !== null ? $this->approvalReasons($newPrincipal, $max) : [],
             '_statement' => $s,
             '_charges' => $charges,
@@ -129,7 +125,6 @@ class LoanRenewalService extends TicketActionSupport
             'customer_id' => $ticket->customer_id,
             'scheme_id' => $version->scheme_id,
             'scheme_version_id' => $version->id,
-            'loan_process' => PawnTicket::PROCESS_NEW,
             'renewed_from_id' => $ticket->id,
             'receipt_no' => $this->sequences->next('receipt', $ticket->branch_id),
             'ticket_no' => $this->sequences->next('ticket', $ticket->branch_id),

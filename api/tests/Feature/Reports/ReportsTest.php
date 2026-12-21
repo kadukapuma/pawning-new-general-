@@ -18,7 +18,7 @@ afterEach(fn () => Carbon::setTestNow());
 it('builds the dashboard for the working branch', function () {
     $a = pawn(40000, 3);
     pawn(20000, 1);
-    api_('POST', "/pawn-tickets/{$a['id']}/redemption", [])->assertCreated();
+    api_('POST', "/loans/{$a['id']}/redemption", [])->assertCreated();
 
     $d = api_('GET', '/dashboard')->assertOk()->json('data');
 
@@ -29,15 +29,16 @@ it('builds the dashboard for the working branch', function () {
         ->and($d['today']['redemptions'])->toBe(1)
         ->and($d['trend'])->toHaveCount(30)
         ->and(end($d['trend'])['lent'])->toBe('60000.00')
-        ->and($d['schemes'][0]['scheme'])->toBe('A')
-        ->and($d['income_this_month'])->toBe('460.00');      // 1% interest + Rs. 60 service
+        ->and($d['schemes'][0]['scheme'])->toBe('N2')
+        ->and($d['income_this_month'])->toBe('800.00');      // 2% of 40,000
 
     expect(api_('GET', '/dashboard', [], userWithRole('cashier', '002'))->json('data.active.tickets'))->toBe(0);
 });
 
 it('runs every report without errors', function (string $key) {
     $t = pawn(40000, 1);
-    api_('POST', "/pawn-tickets/{$t['id']}/part-payment", ['amount' => 5000, 'months' => 1]);
+    api_('POST', "/loans/{$t['id']}/payment", ['amount' => 5000])->assertCreated();
+    api_('POST', "/loans/{$t['id']}/renewal", ['scheme_id' => anyScheme()->id, 'months' => 1])->assertCreated();
 
     api_('GET', "/reports/{$key}?from=2026-11-01&to=2026-11-30")->assertOk()
         ->assertJsonStructure(['data' => ['title', 'columns', 'rows', 'totals' => ['count']]]);

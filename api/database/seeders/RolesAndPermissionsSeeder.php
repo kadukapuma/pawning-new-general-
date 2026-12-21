@@ -15,7 +15,7 @@ class RolesAndPermissionsSeeder extends Seeder
         'helpdesk.view', 'helpdesk.create',
         'customers.view', 'customers.manage', 'customers.set_limits',
         // Pawning
-        'pawn.view', 'pawn.create', 'pawn.create_opening', 'pawn.cancel', 'pawn.part_payment',
+        'pawn.view', 'pawn.create', 'pawn.create_opening', 'pawn.part_payment',
         'pawn.renew', 'pawn.redeem', 'pawn.block', 'pawn.discount', 'pawn.stock_check',
         // New loan process
         'pawn.approve', 'pawn.reverse', 'day_opening.open',
@@ -38,12 +38,6 @@ class RolesAndPermissionsSeeder extends Seeder
         'users.manage', 'branches.manage', 'audit.view', 'print_designs.manage',
     ];
 
-    /**
-     * Developer-only permissions. Kept out of PERMISSIONS so they never show on the
-     * Roles page and are not given to super_admin.
-     */
-    public const DEVELOPER_PERMISSIONS = ['features.manage'];
-
     public function run(): void
     {
         app(PermissionRegistrar::class)->forgetCachedPermissions();
@@ -52,7 +46,7 @@ class RolesAndPermissionsSeeder extends Seeder
         $existing = Permission::where('guard_name', 'web')->pluck('name')->all();
         $added = array_values(array_diff(self::PERMISSIONS, $existing));
 
-        foreach ([...self::PERMISSIONS, ...self::DEVELOPER_PERMISSIONS] as $name) {
+        foreach (self::PERMISSIONS as $name) {
             Permission::findOrCreate($name, 'web');
         }
 
@@ -69,7 +63,7 @@ class RolesAndPermissionsSeeder extends Seeder
             'branch_manager' => [
                 'helpdesk.view', 'helpdesk.create',
                 'customers.view', 'customers.manage', 'customers.set_limits',
-                'pawn.view', 'pawn.create', 'pawn.create_opening', 'pawn.cancel', 'pawn.part_payment',
+                'pawn.view', 'pawn.create', 'pawn.create_opening', 'pawn.part_payment',
                 'pawn.renew', 'pawn.redeem', 'pawn.block', 'pawn.discount', 'pawn.stock_check',
                 'arrears.view', 'arrears.issue_letters', 'forfeit.manage_promises', 'forfeit.queue',
                 'forfeit.execute', 'forfeit.transfer_stock',
@@ -100,7 +94,7 @@ class RolesAndPermissionsSeeder extends Seeder
                 'reports.view', 'reports.all_branches',
             ],
             'auditor' => array_values(array_unique(array_merge($views, ['reports.all_branches', 'audit.view']))),
-            'developer' => [...$all, ...self::DEVELOPER_PERMISSIONS],
+            'developer' => $all,
         ];
 
         // Role permissions are editable on the Roles & permissions page, so re-running this seeder

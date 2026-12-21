@@ -4,19 +4,19 @@ import { cn } from '@/lib/utils'
 import type { TicketScheme } from './types'
 
 /**
- * Active New Ticket schemes of the current branch. `own`: the scheme of the loan being renewed,
+ * Active schemes of the current branch. `own`: the scheme of the loan being renewed,
  * offered even when it was turned off or removed from the branch.
  */
-export function useNewSchemes(own?: TicketScheme) {
+export function useSchemes(own?: TicketScheme) {
   const { user } = useAuth()
   const { data } = useLookups()
   const usable: TicketScheme[] = (data?.schemes ?? []).filter(
-    (s) => s.interest_method === 'started_month' && s.is_active && s.current_version && s.branches.some((b) => b.id === user?.current_branch_id),
+    (s) => s.is_active && s.current_version && s.branches.some((b) => b.id === user?.current_branch_id),
   )
   return own?.current_version && !usable.some((s) => s.id === own.id) ? [own, ...usable] : usable
 }
 
-/** New Ticket loans: staff choose the scheme themselves. */
+/** Staff choose the scheme themselves. */
 export function SchemePicker({ own, isSilver, value, onChange, error }: {
   own?: TicketScheme
   isSilver: boolean
@@ -24,13 +24,13 @@ export function SchemePicker({ own, isSilver, value, onChange, error }: {
   onChange: (id: string, maxTerm: number) => void
   error?: string
 }) {
-  const schemes = useNewSchemes(own).filter((s) => (s.metal === 'silver') === isSilver)
+  const schemes = useSchemes(own).filter((s) => (s.metal === 'silver') === isSilver)
   return (
     <div className="space-y-1.5">
       <span className="text-sm font-medium">Scheme <span className="text-destructive">*</span></span>
       {schemes.length === 0 ? (
         <p className="text-sm text-destructive">
-          This branch has no New Ticket scheme for {isSilver ? 'silver' : 'gold'}. Ask an administrator to add one under Pawn Schemes.
+          This branch has no scheme for {isSilver ? 'silver' : 'gold'}. Ask an administrator to add one under Pawn Schemes.
         </p>
       ) : (
         <div className="grid grid-cols-[repeat(auto-fit,minmax(11rem,1fr))] gap-2" role="radiogroup" aria-label="Scheme">

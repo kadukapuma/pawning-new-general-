@@ -95,7 +95,7 @@ function Gateway({ settings }: { settings: Settings }) {
   const [checkBalance, setCheckBalance] = useState(false)
   const account = useApiQuery<{ active: boolean; balance: string | null; error: string | null }>(['sms', 'account'], '/api/v1/sms/account', checkBalance)
   const [phone, setPhone] = useState('')
-  const [message, setMessage] = useState('Test message from Sampath Pawning.')
+  const [message, setMessage] = useState('Test message from Pushpa Pawning.')
   const test = useApiMutation<{ phone: string; message: string }, { sent: boolean; error: string | null }>({
     url: '/api/v1/sms/test',
     invalidate: [['sms', 'messages']],

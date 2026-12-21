@@ -155,7 +155,7 @@ export function TransactionPrintPage() {
               {n(x.principal_added) > 0 && x.type !== 'pawn' && <KV k="Added to capital" v={formatMoney(x.principal_added)} />}
               {n(x.cash_received) > 0 && <KV k="Cash received" v={formatMoney(x.cash_received)} bold />}
               {n(x.cash_paid) > 0 && <KV k="Cash paid to customer" v={formatMoney(x.cash_paid)} bold />}
-              <KV k={t.loan_process === 'new' && x.type === 'renewal' ? `New ticket${t.renewed_to ? ` · receipt ${t.renewed_to.receipt_no}` : ''}` : 'Capital now'} v={formatMoney(x.principal_after)} bold />
+              <KV k={x.type === 'renewal' ? `New ticket${t.renewed_to ? ` · receipt ${t.renewed_to.receipt_no}` : ''}` : 'Capital now'} v={formatMoney(x.principal_after)} bold />
               {x.new_maturity_date && <KV k="Next maturity" v={x.new_maturity_date} />}
             </div>
             {x.remarks && <p className="text-[11px]">Remarks: {x.remarks}</p>}

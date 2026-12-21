@@ -36,20 +36,8 @@ it('seeds every role with permissions that exist', function () {
     expect(Role::findByName('auditor')->hasPermissionTo('pawn.create'))->toBeFalse();
 });
 
-it('seeds the four pawn schemes with non-overlapping amount bands', function () {
-    $versions = DB::table('pawn_scheme_versions as v')
-        ->join('pawn_schemes as s', 's.id', '=', 'v.scheme_id')
-        ->whereNull('v.effective_to')
-        ->orderBy('s.code')
-        ->get(['s.code', 'v.min_amount', 'v.max_amount', 'v.rate3', 'v.valid_days']);
-
-    expect($versions->pluck('code')->all())->toBe(['A', 'B', 'C', 'SILVER']);
-
-    $gold = $versions->whereIn('code', ['A', 'B', 'C'])->values();
-    expect((float) $gold[0]->max_amount)->toBeLessThan((float) $gold[1]->min_amount)
-        ->and((float) $gold[1]->max_amount)->toBeLessThan((float) $gold[2]->min_amount)
-        ->and($gold[2]->max_amount)->toBeNull()
-        ->and((float) $gold[0]->rate3)->toBe(2.5);
+it('seeds no pawn schemes: staff add the real ones', function () {
+    expect(DB::table('pawn_schemes')->count())->toBe(0);
 });
 
 it('seeds karat grades with a current rate each', function () {

@@ -40,17 +40,11 @@ export type SchemeVersion = {
   effective_to: string | null
   min_amount: Money
   max_amount: Money | null
-  valid_days: number
   max_term_months: number
-  /** New Ticket schemes: maximum loan as a percentage of market value. */
+  /** Maximum loan as a percentage of market value. */
   max_loan_percent: string
-  period1_days: number
-  rate1: string
-  period2_days: number
-  rate2: string
-  period3_days: number
+  /** Interest per started month, in percent. */
   rate3: string
-  penalty_rate_monthly: string
   service_charge: Money
   service_charge_below_threshold: Money
   service_charge_above_percent: string
@@ -72,10 +66,8 @@ export type Scheme = {
   code: string
   name: string
   metal: 'gold' | 'silver'
-  /** `started_month` = New Ticket scheme; all others are Same Ticket schemes. */
-  interest_method: 'tiered' | 'monthly_penalty' | 'silver' | 'started_month'
   is_active: boolean
-  /** Branches that may use a New Ticket scheme; empty for Same Ticket schemes. */
+  /** Branches that may use the scheme. */
   branches: BranchRef[]
   current_version: SchemeVersion | null
   versions?: SchemeVersion[]

@@ -9,7 +9,6 @@ use App\Domain\Core\Models\Branch;
 use App\Domain\Core\Models\Company;
 use App\Domain\Core\Support\BranchContext;
 use App\Models\User;
-use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
@@ -64,13 +63,11 @@ class AppServiceProvider extends ServiceProvider
             'sms_rule' => \App\Domain\Sms\Models\SmsRule::class,
             'sms_template' => \App\Domain\Sms\Models\SmsTemplate::class,
             'print_design' => \App\Domain\Printing\Models\PrintDesign::class,
-            'branch_feature' => \App\Domain\Core\Models\BranchFeature::class,
             'role' => \Spatie\Permission\Models\Role::class,
         ]);
 
-        // super_admin passes every permission check except the developer-only ones.
-        Gate::before(fn (User $user, string $ability) => $user->hasRole('super_admin')
-            && ! in_array($ability, RolesAndPermissionsSeeder::DEVELOPER_PERMISSIONS, true) ? true : null);
+        // super_admin passes every permission check.
+        Gate::before(fn (User $user) => $user->hasRole('super_admin') ? true : null);
 
         // 5 login attempts per minute per username + IP.
         RateLimiter::for('login', fn (Request $request) => Limit::perMinute(5)

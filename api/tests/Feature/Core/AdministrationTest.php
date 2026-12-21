@@ -72,7 +72,7 @@ it('creates a branch with its own document counters, and keeps codes permanent',
         ->postJson('/api/v1/admin/branches', ['code' => '003', 'name' => 'Embilipitiya'])
         ->assertCreated()->json('data.id');
 
-    expect(DB::table('document_sequences')->where('branch_id', $id)->count())->toBeGreaterThan(20);
+    expect(DB::table('document_sequences')->where('branch_id', $id)->count())->toBe(count(\Database\Seeders\DocumentSequenceSeeder::TYPES));
 
     $this->actingAs($admin)->withHeaders(spaHeaders())
         ->putJson("/api/v1/admin/branches/{$id}", ['code' => '004', 'name' => 'Embilipitiya'])
@@ -84,7 +84,7 @@ it('lists roles with their permissions for user admins', function () {
         ->getJson('/api/v1/admin/roles')
         ->assertOk()
         ->assertJsonCount(7, 'data')
-        ->assertJsonCount(47, 'meta.all_permissions')
+        ->assertJsonCount(48, 'meta.all_permissions')
         ->assertJsonPath('data.6.name', 'valuer');
 });
 

@@ -7,7 +7,7 @@ use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-/** The manager opened the branch for the day and confirmed the gold rates (new loan process). */
+/** The manager opened the branch for the day and confirmed the gold rates. */
 class DayOpening extends Model
 {
     use BelongsToBranch;

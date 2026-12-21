@@ -9,7 +9,7 @@ use Carbon\Carbon;
 
 /*
  * Arrears → reminder → promise → queue → forfeit → stock, through the API.
- * Scheme A (seeded): letters 2 and 3 after 14 days, reminder 14 days after
+ * newScheme(): letters 2 and 3 after 14 days, reminder 14 days after
  * letter 3, postage Rs. 150. Pawn on 1 Nov for 1 month → matures 1 Dec.
  */
 
@@ -93,20 +93,26 @@ it('prints letters with the amounts owed and counts reprints without charging ag
         ->and((string) ArrearsLetter::first()->postage_charge)->toBe('150.00');
 });
 
-it('starts a new letter cycle and keeps the promise when the customer pays', function () {
+it('collects postage with a payment, and a renewed loan starts its own letters', function () {
     $id = $this->ticket['id'];
     at('2026-12-01');
     issue(1, [$id]);
+    openDay();
 
-    api_('POST', "/pawn-tickets/{$id}/part-payment", ['amount' => 5000, 'months' => 1])->assertCreated();
+    // 1 Nov to 1 Dec is one month: 800 interest + 150 postage.
+    api_('POST', "/loans/{$id}/payment", ['amount' => 949])->assertStatus(422);
+    api_('POST', "/loans/{$id}/payment", ['amount' => 4950])->assertCreated();
     $t = PawnTicket::find($id);
-    expect($t->letter_cycle)->toBe(2)
-        ->and($t->arrears_stage)->toBe('none')
-        ->and(api_('GET', "/pawn-tickets/{$id}")->json('data.statement.letter_charge'))->toBe('0.00');   // postage collected
+    expect((string) $t->principal_current)->toBe('36000.00')
+        ->and($t->arrears_stage)->toBe('letter_1')          // still past its due date
+        ->and($t->maturity_date->toDateString())->toBe('2026-12-01')
+        ->and(api_('GET', "/pawn-tickets/{$id}")->json('data.statement.letter_charge'))->toBe('0.00');
 
-    expect(dueIds(1))->toBe([]);                     // new maturity is 1 Jan
+    api_('POST', "/loans/{$id}/renewal", ['scheme_id' => $t->scheme_id, 'months' => 1])->assertCreated();
+    $new = PawnTicket::where('renewed_from_id', $id)->sole();
+    expect($new->fresh()->arrears_stage)->toBe('none')->and(dueIds(1))->toBe([]);          // new due date is 1 Jan
     at('2027-01-01');
-    expect(dueIds(1))->toBe([$id]);
+    expect(dueIds(1))->toBe([$new->id]);
 });
 
 /** Bring the ticket to the reminder stage: letters on 1, 15 and 29 Dec → reminder due 12 Jan. */

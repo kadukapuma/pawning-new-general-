@@ -7,7 +7,7 @@ import { cn } from '@/lib/utils'
 import { ChargesAndLetters, EffectiveDate, MoreOptions, Section, Term, TextTerm, bandText, chargesSummary, hasChargeError, money, num, type Ctx } from './schemeFormParts'
 import type { SchemeFormValues } from './schemeTerms'
 
-/** Tick boxes for the branches that may use a New Ticket scheme. */
+/** Tick boxes for the branches that may use a scheme. */
 export function BranchPicker({ value, onChange, error }: { value: number[]; onChange: (ids: number[]) => void; error?: string }) {
   const { data } = useLookups()
   return (
@@ -35,7 +35,7 @@ export function BranchPicker({ value, onChange, error }: { value: number[]; onCh
 }
 
 /** Schemes staff choose themselves: one monthly rate, a maximum loan and the branches. */
-export function NewTicketSchemeForm({ mode, form, setForm, errors, self, original, branchIds, setBranchIds }: {
+export function SchemeForm({ mode, form, setForm, errors, self, original, branchIds, setBranchIds }: {
   mode: 'create' | 'change'
   form: SchemeFormValues
   setForm: Dispatch<SetStateAction<SchemeFormValues>>
@@ -47,7 +47,7 @@ export function NewTicketSchemeForm({ mode, form, setForm, errors, self, origina
   setBranchIds?: (ids: number[]) => void
 }) {
   const set = (k: string, v: string) => setForm((f) => ({ ...f, [k]: v }))
-  const ctx: Ctx = { form, set, errors, original, warn: new Set() }
+  const ctx: Ctx = { form, set, errors, original }
   const create = mode === 'create'
 
   const min = num(form.min_amount) || 0
@@ -88,7 +88,7 @@ export function NewTicketSchemeForm({ mode, form, setForm, errors, self, origina
 
         <Section n={create ? 2 : 1} icon={Percent} title="Interest and loan" text="Every month that has started is charged in full.">
           <div className="grid gap-3 sm:grid-cols-3">
-            <Term ctx={ctx} apiKey="rate3" name="started_month_rate" />
+            <Term ctx={ctx} apiKey="rate3" />
             <Term ctx={ctx} apiKey="max_loan_percent" label="Maximum loan" />
             <Term ctx={ctx} apiKey="max_term_months" />
           </div>
@@ -128,7 +128,6 @@ function Example({ code, name, rate, percent }: { code: string; name: string; ra
           <span className="grid h-9 min-w-9 place-items-center rounded-lg bg-accent px-1.5 text-sm font-bold text-accent-foreground">{code || '?'}</span>
           <div className="min-w-0">
             <p className="truncate text-sm font-semibold">{name}</p>
-            <p className="text-xs text-muted-foreground">New Ticket Renewal</p>
           </div>
         </div>
       </div>

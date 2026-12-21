@@ -175,7 +175,7 @@ class ReportService
 
     /**
      * Leaves out transactions undone by a reversal, and the reversals themselves
-     * (new loan process). The cash book still shows both journals on their dates.
+     * The cash book still shows both journals on their dates.
      */
     private function withoutReversed(Builder $q, string $alias): Builder
     {
@@ -206,7 +206,7 @@ class ReportService
         return $this->txnReport($b, $f, $t, 'part_payment', [
             ['principal_before', 'Capital before', 'money'], ['interest_due', 'Interest', 'money'], ['postage_charge', 'Postage', 'money'],
             ['discount', 'Discount', 'money'], ['cash_received', 'Received', 'money'], ['principal_paid', 'Capital paid', 'money'],
-            ['interest_capitalised', 'Interest added', 'money'], ['principal_after', 'Capital after', 'money'],
+            ['principal_after', 'Capital after', 'money'],
         ]);
     }
 
@@ -215,7 +215,7 @@ class ReportService
         return $this->txnReport($b, $f, $t, 'renewal', [
             ['principal_before', 'Capital before', 'money'], ['interest_due', 'Interest', 'money'], ['service_charge', 'Service', 'money'],
             ['postage_charge', 'Postage', 'money'], ['stamp_duty', 'Stamp', 'money'], ['discount', 'Discount', 'money'],
-            ['cash_paid', 'Extra cash', 'money'], ['cash_received', 'Received', 'money'], ['principal_after', 'New capital', 'money'],
+            ['principal_paid', 'Capital paid', 'money'], ['cash_received', 'Received', 'money'], ['principal_after', 'New capital', 'money'],
         ]);
     }
 

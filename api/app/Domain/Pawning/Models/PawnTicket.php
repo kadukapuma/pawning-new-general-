@@ -27,18 +27,12 @@ class PawnTicket extends Model
 
     public const STATUS_CANCELLED = 'cancelled';
 
-    /** New process only: closed by a renewal; the loan continues on another ticket. */
+    /** Closed by a renewal; the loan continues on another ticket. */
     public const STATUS_RENEWED = 'renewed';
-
-    /** Set when issued and never changed: the rules this loan follows until it closes. */
-    public const PROCESS_CLASSIC = 'classic';
-
-    public const PROCESS_NEW = 'new';
 
     protected $guarded = ['id'];
 
     protected $attributes = [
-        'loan_process' => self::PROCESS_CLASSIC,
         'renewed_from_id' => null,
         'interest_months_paid' => 0,
         'letter_charges_paid' => '0.00',
@@ -47,8 +41,6 @@ class PawnTicket extends Model
         'letter_cycle' => 1,
         'is_blocked' => false,
         'is_opening' => false,
-        'interest_carried' => '0.00',
-        'interest_paid_cycle' => '0.00',
     ];
 
     /** Balances change through services; keep the audit log readable. */
@@ -66,8 +58,6 @@ class PawnTicket extends Model
             'market_value' => 'decimal:2',
             'principal_original' => 'decimal:2',
             'principal_current' => 'decimal:2',
-            'interest_carried' => 'decimal:2',
-            'interest_paid_cycle' => 'decimal:2',
             'interest_months_paid' => 'integer',
             'letter_charges_paid' => 'decimal:2',
             'monthly_interest_rate' => 'decimal:4',
@@ -135,19 +125,9 @@ class PawnTicket extends Model
         return $this->hasOne(self::class, 'renewed_from_id')->where('status', '!=', self::STATUS_CANCELLED);
     }
 
-    public function usesNewProcess(): bool
-    {
-        return $this->loan_process === self::PROCESS_NEW;
-    }
-
     public function isActive(): bool
     {
         return $this->status === self::STATUS_ACTIVE;
-    }
-
-    public function isSilver(): bool
-    {
-        return $this->scheme?->interest_method === PawnScheme::METHOD_SILVER;
     }
 
     public function scopeActive(Builder $q): Builder

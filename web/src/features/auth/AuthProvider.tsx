@@ -5,8 +5,6 @@ import { api, csrfCookie, getSelectedBranchId, setSelectedBranchId, setUnauthori
 
 export type Branch = { id: number; code: string; name: string; address: string | null; phone: string | null }
 
-export type LoanType = 'classic' | 'new'
-
 export type AuthUser = {
   id: number
   username: string
@@ -15,12 +13,6 @@ export type AuthUser = {
   phone: string | null
   home_branch_id: number
   current_branch_id: number
-  /** Loan types the current branch can issue: 'classic' = Same Ticket, 'new' = New Ticket. */
-  loan_types: LoanType[]
-  /** The branch can issue New Ticket loans, or has issued them before. */
-  has_new_loans: boolean
-  /** A developer turned New Ticket loans on in at least one branch. */
-  new_ticket_enabled: boolean
   branches: Branch[]
   roles: string[]
   permissions: string[]

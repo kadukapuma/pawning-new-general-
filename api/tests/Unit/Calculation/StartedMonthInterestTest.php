@@ -32,3 +32,9 @@ it('charges only months not yet paid, and letter postage once', function () {
 it('limits the loan to a percentage of market value', function () {
     expect(Valuation::maxLoan('133333.33', '75'))->toBe('100000.00');
 });
+
+it('counts days inclusively from the start', function () {
+    expect(StartedMonthInterest::days('2026-09-01', '2026-09-13'))->toBe(13)
+        ->and(StartedMonthInterest::days('2026-09-05', '2026-09-05'))->toBe(1)
+        ->and(StartedMonthInterest::days('2026-09-14', '2026-09-13'))->toBe(0);
+});

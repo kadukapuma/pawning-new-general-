@@ -31,7 +31,7 @@ class DayOpeningService
         ])->load('opener:id,name');
     }
 
-    /** New Ticket loans need an open day; Same Ticket loans never call this. */
+    /** No loan, payment, renewal or redemption before the day is open. */
     public function assertOpen(int $branchId): void
     {
         if (! DayOpening::withoutBranchScope()->where('branch_id', $branchId)->whereDate('business_date', today())->exists()) {

@@ -23,7 +23,6 @@ class DocumentSequenceSeeder extends Seeder
         'redemption' => ['RD', 6],
         'letter_charge' => ['LC', 6],
         'rounding' => ['RA', 6],
-        'cancellation' => ['CN', 6],
         'reversal' => ['RV', 6],
         'forfeit' => ['FF', 6],
         'transfer_batch' => ['TB', 5],

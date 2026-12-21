@@ -3,7 +3,6 @@
 namespace App\Domain\Pawning\Services;
 
 use App\Domain\Masters\Models\PawnSchemeVersion;
-use App\Domain\Pawning\Calculation\InterestTerms;
 use App\Domain\Pawning\Calculation\SchemeSelector;
 use App\Domain\Pawning\Calculation\TicketStatement;
 use App\Domain\Pawning\Models\ArrearsLetter;
@@ -13,7 +12,7 @@ use Carbon\CarbonInterface;
 
 /**
  * Feeds a ticket from the database into the pure calculation engine.
- * - Interest terms: the ticket's frozen scheme version.
+ * - Monthly rate: the ticket's frozen scheme version.
  * - Service charge, stamp duty, postage: the scheme version in force on the
  *   date (old "forward terms"), falling back to the ticket's version.
  * - Letter postage: letters actually issued in the ticket's current cycle.
@@ -21,13 +20,6 @@ use Carbon\CarbonInterface;
 class TicketCalculator
 {
     public function __construct(private SchemeSelector $selector) {}
-
-    public function terms(PawnTicket $t): InterestTerms
-    {
-        $t->loadMissing(['schemeVersion', 'scheme']);
-
-        return InterestTerms::fromVersion($t->schemeVersion, $t->scheme->interest_method);
-    }
 
     /** Version whose non-interest terms apply on $date. */
     public function chargesVersion(PawnTicket $t, CarbonInterface|string|null $date = null): PawnSchemeVersion
@@ -66,28 +58,17 @@ class TicketCalculator
     {
         $asOf = CarbonImmutable::parse($asOf ?? today())->startOfDay();
 
-        if ($t->usesNewProcess()) {
-            return TicketStatement::startedMonths(
-                principal: (string) $t->principal_current,
-                start: $t->cycle_start_date,
-                asOf: $asOf,
-                monthlyRate: $this->terms($t)->rate3,
-                monthsPaid: $t->interest_months_paid,
-                serviceCharge: (string) $this->chargesVersion($t, $asOf)->service_charge,
-                letterCharges: $this->letterCharges($t),
-                letterChargesPaid: (string) $t->letter_charges_paid,
-            );
-        }
+        $t->loadMissing('schemeVersion');
 
-        return TicketStatement::calculate(
+        return TicketStatement::startedMonths(
             principal: (string) $t->principal_current,
-            cycleStart: $t->cycle_start_date,
+            start: $t->cycle_start_date,
             asOf: $asOf,
-            terms: $this->terms($t),
-            interestPaidThisCycle: (string) $t->interest_paid_cycle,
-            carriedInterest: (string) $t->interest_carried,
+            monthlyRate: (string) $t->schemeVersion->rate3,
+            monthsPaid: $t->interest_months_paid,
             serviceCharge: (string) $this->chargesVersion($t, $asOf)->service_charge,
             letterCharges: $this->letterCharges($t),
+            letterChargesPaid: (string) $t->letter_charges_paid,
         );
     }
 

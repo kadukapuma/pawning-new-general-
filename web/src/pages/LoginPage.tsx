@@ -46,7 +46,7 @@ export function LoginPage() {
           <div className="grid size-12 place-items-center glass-tint rounded-2xl bg-primary text-primary-foreground">
             <Gem className="size-6" />
           </div>
-          <h1 className="text-2xl font-light tracking-tight">Sampath Pawning</h1>
+          <h1 className="text-2xl font-light tracking-tight">Pushpa Pawning</h1>
           <p className="text-sm text-muted-foreground">Sign in to continue</p>
         </div>
 

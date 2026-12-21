@@ -2,7 +2,6 @@ import {
   BarChart3,
   BookOpen,
   Boxes,
-  CodeXml,
   FileWarning,
   Gem,
   LayoutDashboard,
@@ -14,14 +13,8 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 
-/** Part of AuthUser. */
-type BranchLoans = { has_new_loans: boolean } | null
-
-/**
- * `permission` hides the entry for users who lack it (the API enforces it too).
- * `when` hides entries that only matter for New Ticket loans.
- */
-export type NavItem = { label: string; to: string; permission?: string; when?: 'new_loans' }
+/** `permission` hides the entry for users who lack it (the API enforces it too). */
+export type NavItem = { label: string; to: string; permission?: string }
 export type NavGroup = { label: string; icon: LucideIcon; to?: string; permission?: string; items?: NavItem[] }
 
 /** Sidebar menu — one group per business module from the rebuild plan. */
@@ -31,12 +24,12 @@ export const navigation: NavGroup[] = [
     label: 'Pawning',
     icon: Gem,
     items: [
-      { label: 'Open Day', to: '/pawning/open-day', permission: 'pawn.view', when: 'new_loans' },
+      { label: 'Open Day', to: '/pawning/open-day', permission: 'pawn.view' },
       { label: 'New Pawn', to: '/pawning/new', permission: 'pawn.create' },
       { label: 'Part Payment', to: '/pawning/part-payment', permission: 'pawn.part_payment' },
       { label: 'Renewal', to: '/pawning/renewal', permission: 'pawn.renew' },
       { label: 'Redemption', to: '/pawning/redeem', permission: 'pawn.redeem' },
-      { label: 'Loan Approvals', to: '/pawning/approvals', permission: 'pawn.view', when: 'new_loans' },
+      { label: 'Loan Approvals', to: '/pawning/approvals', permission: 'pawn.view' },
       { label: 'Ticket Search', to: '/pawning/search', permission: 'pawn.view' },
       { label: 'Opening Tickets', to: '/pawning/opening', permission: 'pawn.create_opening' },
       { label: 'Blocked Tickets', to: '/pawning/blocked', permission: 'pawn.block' },
@@ -118,18 +111,12 @@ export const navigation: NavGroup[] = [
       { label: 'Audit Log', to: '/admin/audit', permission: 'audit.view' },
     ],
   },
-  {
-    label: 'Developer',
-    icon: CodeXml,
-    items: [{ label: 'Feature Control', to: '/developer/features', permission: 'features.manage' }],
-  },
 ]
 
 /** Menu filtered to what the user may open; empty groups are removed. */
-export function visibleNavigation(can: (permission: string) => boolean, branch: BranchLoans): NavGroup[] {
-  const applies = (i: NavItem) => !i.when || !!branch?.has_new_loans
+export function visibleNavigation(can: (permission: string) => boolean): NavGroup[] {
   return navigation
-    .map((g) => ({ ...g, items: g.items?.filter((i) => (!i.permission || can(i.permission)) && applies(i)) }))
+    .map((g) => ({ ...g, items: g.items?.filter((i) => !i.permission || can(i.permission)) }))
     .filter((g) => (g.permission ? can(g.permission) : true))
     .filter((g) => g.to || (g.items && g.items.length > 0))
 }

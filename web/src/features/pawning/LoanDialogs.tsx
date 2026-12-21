@@ -8,13 +8,13 @@ import { useAuth } from '@/features/auth/AuthProvider'
 import { api, errorMessage } from '@/lib/api'
 import { formatMoney } from '@/lib/utils'
 import { Line, useQuote, useSubmit } from './ActionDialogs'
-import { SchemePicker, useNewSchemes } from './schemePicker'
+import { SchemePicker, useSchemes } from './schemePicker'
 import type { ApprovalNeeded, PawnTicket, Statement } from './types'
 
 type Common = { ticket: PawnTicket; open: boolean; onClose: () => void; onDone: (txnId: number) => void }
 
 function Owed({ s }: { s: Statement }) {
-  const m = s.months_due ?? 0
+  const m = s.months_due
   return (
     <>
       <Line label="Loan" value={formatMoney(s.principal)} />
@@ -117,7 +117,7 @@ export function RenewLoanDialog({ ticket, open, onClose, onDone }: Common) {
   const [discount, setDiscount] = useState('')
   const [saving, setSaving] = useState(false)
   const [errors, setErrors] = useState<Record<string, string>>({})
-  const schemes = useNewSchemes(ticket.scheme)
+  const schemes = useSchemes(ticket.scheme)
   const url = `/api/v1/loans/${ticket.id}/renewal`
   const quote = useQuote<RenewalQuote>(
     ['loan-renew-quote', ticket.id],

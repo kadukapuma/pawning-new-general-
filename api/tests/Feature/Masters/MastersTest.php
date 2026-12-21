@@ -1,23 +1,23 @@
 <?php
 
 use App\Domain\Masters\Models\Karat;
-use App\Domain\Masters\Models\PawnScheme;
 use App\Domain\Masters\Models\PawnSchemeVersion;
 use Illuminate\Support\Facades\DB;
 
 function schemeTerms(array $overrides = []): array
 {
-    $v = PawnScheme::where('code', 'A')->first()->currentVersion;
+    $v = anyScheme()->currentVersion;
 
     return array_merge(collect(PawnSchemeVersion::TERMS)->mapWithKeys(fn ($k) => [$k => $v->{$k}])->all(), $overrides);
 }
 
 it('returns all dropdown lookups to any signed-in user', function () {
+    newScheme();
     $this->actingAs(userWithRole('valuer'))->withHeaders(spaHeaders())->getJson('/api/v1/lookups')
         ->assertOk()
         ->assertJsonCount(2, 'data.branches')
         ->assertJsonCount(16, 'data.karats')
-        ->assertJsonCount(4, 'data.schemes')
+        ->assertJsonCount(1, 'data.schemes')
         ->assertJsonCount(169, 'data.article_types')
         ->assertJsonPath('data.karats.0.current_rate.pawn_rate_per_8g', '340000.00');
 });
@@ -49,7 +49,7 @@ it('forbids cashiers from changing karat rates', function () {
 });
 
 it('versions scheme terms instead of editing them', function () {
-    $scheme = PawnScheme::where('code', 'A')->first();
+    $scheme = anyScheme();
     $oldVersion = $scheme->currentVersion;
 
     $this->actingAs(userWithRole('head_office'))->withHeaders(spaHeaders())
@@ -65,29 +65,24 @@ it('versions scheme terms instead of editing them', function () {
 });
 
 it('rejects future-dated scheme changes', function () {
-    $scheme = PawnScheme::where('code', 'A')->first();
+    $scheme = anyScheme();
 
     $this->actingAs(userWithRole('head_office'))->withHeaders(spaHeaders())
         ->postJson("/api/v1/schemes/{$scheme->id}/versions", schemeTerms(['effective_from' => today()->addDay()->toDateString()]))
         ->assertStatus(422)->assertJsonValidationErrors('effective_from');
 });
 
-it('rejects a gold amount band that overlaps another scheme', function () {
-    $scheme = PawnScheme::where('code', 'A')->first();
+it('checks scheme terms: amounts in order, a rate and a maximum loan', function (array $change, string $field) {
+    $scheme = anyScheme();
 
     $this->actingAs(userWithRole('head_office'))->withHeaders(spaHeaders())
-        ->postJson("/api/v1/schemes/{$scheme->id}/versions", schemeTerms(['max_amount' => 60000]))
-        ->assertStatus(422)
-        ->assertJsonPath('errors.min_amount.0', fn ($m) => str_contains($m, 'overlaps scheme B'));
-});
-
-it('rejects decreasing interest periods', function () {
-    $scheme = PawnScheme::where('code', 'A')->first();
-
-    $this->actingAs(userWithRole('head_office'))->withHeaders(spaHeaders())
-        ->postJson("/api/v1/schemes/{$scheme->id}/versions", schemeTerms(['period1_days' => 20, 'period2_days' => 15]))
-        ->assertStatus(422)->assertJsonValidationErrors('period2_days');
-});
+        ->postJson("/api/v1/schemes/{$scheme->id}/versions", schemeTerms($change))
+        ->assertStatus(422)->assertJsonValidationErrors($field);
+})->with([
+    [['min_amount' => 5000, 'max_amount' => 4000], 'max_amount'],
+    [['rate3' => 0], 'rate3'],
+    [['max_loan_percent' => null], 'max_loan_percent'],
+]);
 
 it('manages categories, article types (auto code) and conditions', function () {
     $admin = userWithRole('head_office');
