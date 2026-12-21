@@ -1,10 +1,11 @@
-import { Search, UserPlus, X } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { ChevronDown, Search, UserPlus, X } from 'lucide-react'
+import { useEffect, useId, useState } from 'react'
 import { Badge, Button, Card, Input, Spinner } from '@/components/ui'
 import { CustomerFormDialog } from '@/features/customers/CustomerFormDialog'
 import { api, errorMessage } from '@/lib/api'
 import type { Customer } from '@/lib/types'
-import { formatMoney } from '@/lib/utils'
+import { cn, formatMoney } from '@/lib/utils'
+import { CustomerHistory } from './CustomerHistory'
 
 /** Find the customer by NIC, or create them on the spot. */
 export function CustomerPicker({
@@ -20,6 +21,9 @@ export function CustomerPicker({
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
+  // The customer whose history is open, so another customer always starts collapsed.
+  const [expandedId, setExpandedId] = useState<number | null>(null)
+  const historyId = useId()
 
   useEffect(() => {
     if (!initialCustomerId) return
@@ -43,6 +47,7 @@ export function CustomerPicker({
   }
 
   if (value) {
+    const expanded = expandedId === value.id
     const name = [value.title, value.full_name].filter(Boolean).join(' ')
     const initials = value.full_name
       .split(/\s+/)
@@ -51,38 +56,54 @@ export function CustomerPicker({
       .map((p) => p[0]?.toUpperCase())
       .join('')
     return (
-      <Card className="flex flex-wrap items-center gap-4 p-4">
-        <span className="grid size-12 shrink-0 place-items-center rounded-full bg-primary/15 text-sm font-semibold text-primary">{initials}</span>
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <p className="font-medium">{name}</p>
-            <Badge tone={value.status === 'active' ? 'success' : 'danger'}>{value.status}</Badge>
-            <span className="text-xs text-muted-foreground">{value.code}</span>
+      <Card className="p-4">
+        <div className="flex flex-wrap items-center gap-4">
+          <span className="grid size-12 shrink-0 place-items-center rounded-full bg-primary/15 text-sm font-semibold text-primary">{initials}</span>
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="font-medium">{name}</p>
+              <Badge tone={value.status === 'active' ? 'success' : 'danger'}>{value.status}</Badge>
+              <span className="text-xs text-muted-foreground">{value.code}</span>
+            </div>
+            <p className="mt-0.5 truncate text-sm text-muted-foreground">
+              NIC {value.nic} · {value.phone1}
+              {(value.address_line1 || value.city) && ` · ${[value.address_line1, value.city].filter(Boolean).join(', ')}`}
+            </p>
           </div>
-          <p className="mt-0.5 truncate text-sm text-muted-foreground">
-            NIC {value.nic} · {value.phone1}
-            {(value.address_line1 || value.city) && ` · ${[value.address_line1, value.city].filter(Boolean).join(', ')}`}
-          </p>
-        </div>
-        {value.exposure && (
-          <div className="flex w-full flex-wrap gap-x-6 gap-y-2 text-xs whitespace-nowrap sm:w-auto sm:text-right">
-            <div>
-              <p className="text-muted-foreground">Active tickets</p>
-              <p className="text-base font-medium tabular-nums">{value.exposure.active_tickets}</p>
-            </div>
-            <div>
-              <p className="text-muted-foreground">Outstanding</p>
-              <p className="text-base font-medium tabular-nums">{formatMoney(value.exposure.outstanding_principal)}</p>
-            </div>
-            {value.pawn_amount_limit && (
+          {value.exposure && (
+            <div className="flex w-full flex-wrap gap-x-6 gap-y-2 text-xs whitespace-nowrap sm:w-auto sm:text-right">
               <div>
-                <p className="text-muted-foreground">Limit</p>
-                <p className="text-base font-medium tabular-nums">{formatMoney(value.pawn_amount_limit)}</p>
+                <p className="text-muted-foreground">Active tickets</p>
+                <p className="text-base font-medium tabular-nums">{value.exposure.active_tickets}</p>
               </div>
-            )}
+              <div>
+                <p className="text-muted-foreground">Outstanding</p>
+                <p className="text-base font-medium tabular-nums">{formatMoney(value.exposure.outstanding_principal)}</p>
+              </div>
+              {value.pawn_amount_limit && (
+                <div>
+                  <p className="text-muted-foreground">Limit</p>
+                  <p className="text-base font-medium tabular-nums">{formatMoney(value.pawn_amount_limit)}</p>
+                </div>
+              )}
+            </div>
+          )}
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-expanded={expanded}
+            aria-controls={expanded ? historyId : undefined}
+            onClick={() => setExpandedId(expanded ? null : value.id)}
+          >
+            <ChevronDown className={cn('size-4 transition-transform', expanded && 'rotate-180')} /> History
+          </Button>
+          <Button variant="ghost" size="sm" onClick={() => { setExpandedId(null); onChange(null) }}><X className="size-4" /> Change</Button>
+        </div>
+        {expanded && (
+          <div id={historyId} className="mt-4 border-t pt-4">
+            <CustomerHistory customer={value} />
           </div>
         )}
-        <Button variant="ghost" size="sm" onClick={() => onChange(null)}><X className="size-4" /> Change</Button>
       </Card>
     )
   }
