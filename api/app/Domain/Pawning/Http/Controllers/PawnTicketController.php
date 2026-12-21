@@ -8,6 +8,7 @@ use App\Domain\Pawning\Http\Resources\PawnTicketResource;
 use App\Domain\Pawning\Models\PawnTicket;
 use App\Domain\Pawning\Models\PawnTransaction;
 use App\Domain\Pawning\Services\PawnService;
+use App\Domain\Pawning\Services\RenewalHistory;
 use App\Domain\Pawning\Services\TicketAdminService;
 use App\Domain\Pawning\Services\TicketCalculator;
 use App\Http\Controllers\Controller;
@@ -58,11 +59,11 @@ class PawnTicketController extends Controller
         ]))->additional(['meta' => ['counts' => $counts]]);
     }
 
-    public function show(PawnTicket $ticket): PawnTicketResource
+    public function show(PawnTicket $ticket, RenewalHistory $history): PawnTicketResource
     {
         $this->authorize('pawn.view');
         $ticket->load(self::DETAIL);
-        $resource = new PawnTicketResource($ticket);
+        $resource = (new PawnTicketResource($ticket))->withRenewals($history->for($ticket));
 
         return $ticket->isActive() ? $resource->withStatement($this->calculator->statement($ticket)->toArray()) : $resource;
     }

@@ -45,6 +45,7 @@ class AppServiceProvider extends ServiceProvider
             'article_category' => \App\Domain\Masters\Models\ArticleCategory::class,
             'article_type' => \App\Domain\Masters\Models\ArticleType::class,
             'article_condition' => \App\Domain\Masters\Models\ArticleCondition::class,
+            'letter_setting' => \App\Domain\Masters\Models\LetterSetting::class,
             'pawn_scheme' => \App\Domain\Masters\Models\PawnScheme::class,
             'bank' => \App\Domain\Banking\Models\Bank::class,
             'bank_branch' => \App\Domain\Banking\Models\BankBranch::class,

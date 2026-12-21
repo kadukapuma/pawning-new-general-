@@ -95,7 +95,7 @@ Conventions: `id` bigint unsigned AI on every table; FKs `->constrained()->restr
 | `article_types` | category_id FK, code, name, is_active | UQ(code), UQ(category_id, name) |
 | `article_conditions` | name, is_active | UQ(name) |
 | `pawn_schemes` | code, name, metal (gold / silver), is_active, timestamps | UQ(code) |
-| `pawn_scheme_versions` (immutable) | scheme_id FK, effective_from date, effective_to date null, min_amount, max_amount null, max_term_months, max_loan_percent, rate3 (monthly rate), document_charge, stamp_duty, service_charge_flat, service_charge_threshold, service_charge_percent, postage_charge, letter_1_days, letter_2_days, letter_3_days, forfeit_reminder_days (default 21), min_capital_after_part_payment (1000), max_term_months (12), created_by, created_at | IX(scheme_id, effective_from, effective_to), IX(effective_from, min_amount) |
+| `pawn_scheme_versions` (immutable) | scheme_id FK, effective_from date, effective_to date null, min_amount, max_amount null, max_term_months, max_loan_percent, rate3 (base monthly rate), amount_rates JSON null, early_days, early_months, early_rate, early_rates JSON null, service_charge, stamp_duty, postage_charge, letter_2_days, letter_3_days, forfeit_reminder_days (default 21), min_capital_after_part_payment (1000), max_term_months (12), created_by, created_at | IX(scheme_id, effective_from, effective_to), IX(effective_from, min_amount) |
 
 ### 3.3 Customers
 | Table | Columns | Indexes |
@@ -206,6 +206,10 @@ Posting examples: Pawn → Dr Loans / Cr Cash. Redemption → Dr Cash, Dr Discou
 | `2026_12_15_100001_add_new_loan_process` | day_openings, loan_approvals; new columns on pawn_scheme_versions, pawn_tickets, pawn_transactions, users |
 | `2026_12_16_100000_create_pawn_scheme_branches_table` | pawn_scheme_branches (branches that may use a scheme) |
 | `2026_12_21_100000_drop_same_ticket_loans` | drops everything only the old "Same Ticket" loans used, and branch_features. Refuses to run while a database still has such loans or schemes |
+| `2026_12_21_110000_add_early_interest_to_pawn_scheme_versions` | optional early interest terms on pawn_scheme_versions |
+| `2026_12_21_120000_add_monthly_early_rates_to_pawn_scheme_versions` | independent early rates and days by loan month |
+| `2026_12_21_130000_add_amount_rates_to_pawn_scheme_versions` | additional monthly rates by starting loan amount |
+| `2026_12_21_140000_create_letter_settings_table` | one optional letter schedule and postage per metal |
 
 Result: 58 tables (44 business + 14 framework), all InnoDB / `utf8mb4_unicode_ci`, 118 foreign keys, 234 indexes.
 Column helpers (`money`, `weight`, `rate`, `status`, `userRef`, `userStamps`, `branchRef`) are Blueprint macros in `app/Providers/AppServiceProvider.php`.
@@ -213,7 +217,11 @@ Column helpers (`money`, `weight`, `rate`, `status`, `userRef`, `userStamps`, `b
 **Details refined while implementing**
 - `config/database.php` forces `engine => InnoDB` — the local MySQL default is MyISAM, which silently ignores foreign keys.
 - `karats` are the old *rate grades* (A0–B4 22KT, Silver), not purity levels: columns `code`, `name`, `metal`, `purity_karat`.
-- `pawn_scheme_versions` charges mirror the old fields: `service_charge`, `service_charge_below_threshold` (old `s_charge_less`), `service_charge_above_percent` (old `s_charge_greater`), `service_charge_threshold` (25,000). `valid_months` was dropped from versions (term is chosen per ticket, max `max_term_months`).
+- `letter_settings` has a unique metal key. Managers with `schemes.manage` read both metals via GET `/api/v1/letter-settings` and save one via PUT `/api/v1/letter-settings/{metal}`. These audited changes leave scheme versions and previously charged postage intact.
+- `pawn_scheme_versions.amount_rates` is a nullable JSON list of additional ranges in increasing order. Each row stores `from` (inclusive, two decimal places) and `rate` (percentage, four decimal places). The first range starts at `min_amount` with `rate3`. The last ends at `max_amount` or is unlimited. An empty or null list keeps a single rate. The resolved rate is frozen in `pawn_tickets.monthly_interest_rate` on issue or renewal.
+- `pawn_scheme_versions.early_rates` stores an ordered JSON list of unique loan months. Each row has `month` (1–60), `days` (1–27) and `rate` (a four-decimal percentage string above zero and below the monthly rate). It covers the first amount range; each `amount_rates` row holds `from`, `rate` and its own `early_rates` list in the same format. A row without that key (older versions) shares the scheme's list, and an empty list means no early rate for that range. An empty list disables early rates. A missing month uses the full rate. A null list reads the original uniform terms below. New monthly settings clear the uniform fields on the new version only.
+- Legacy `pawn_scheme_versions.early_days` (0–27) and `early_months` (0–60) are unsigned small integers. `early_rate` is a decimal percentage (7,4). All default to zero. Zero days disables early interest and clears both other values. Enabled versions require at least one month and a positive rate below every monthly rate. Tickets keep these terms via `scheme_version_id`.
+- `pawn_scheme_versions` has one fixed `service_charge`. The old threshold charges, document charge and `letter_1_days` were dropped because no calculation used them. `valid_months` was dropped from versions (term is chosen per ticket, max `max_term_months`).
 - `customers.full_name` is a stored generated column; `customers.other_id` was renamed `other_identification`.
 - Morph-style columns (`source_type/source_id`, `reference_type/reference_id`, `auditable_*`, `documentable_*`) have indexes but no FK by design.
 

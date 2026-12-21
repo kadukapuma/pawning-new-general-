@@ -20,6 +20,10 @@ class LoanPaymentService extends TicketActionSupport
     public function quote(PawnTicket $ticket, string $amount, string $discount = '0'): array
     {
         $this->assertOpen($ticket, true);
+        $ticket->loadMissing('schemeVersion');
+        if ($ticket->schemeVersion->hasEarlyRate((string) $ticket->principal_original)) {
+            throw ValidationException::withMessages(['amount' => 'Use Renew to pay interest or part of the loan on an early-rate ticket.']);
+        }
         $s = $this->calculator->statement($ticket);
         $charges = Money::add($s->interest, $s->letterCharge);
         $due = Money::max(Money::sub($charges, $discount), 0);

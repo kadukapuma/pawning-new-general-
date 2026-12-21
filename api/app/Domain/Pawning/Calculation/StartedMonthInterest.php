@@ -6,7 +6,7 @@ use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 
 /**
- * Loan interest: every started calendar month in full.
+ * Loan interest: calendar months measured from the original start.
  *
  * Pawned 10 January: up to and including 10 February = 1 month, 11 February
  * to 10 March = 2 months. The first month is always due. Months are counted
@@ -43,6 +43,31 @@ final class StartedMonthInterest
     public static function periodEnd(CarbonInterface|string $start, int $months): CarbonImmutable
     {
         return CarbonImmutable::parse($start)->startOfDay()->addMonthsNoOverflow($months);
+    }
+
+    public static function earlyUntil(CarbonInterface|string $start, int $month, int $earlyDays, int $earlyMonths): ?CarbonImmutable
+    {
+        if ($earlyDays <= 0 || $month < 1 || $month > $earlyMonths) {
+            return null;
+        }
+
+        return self::periodEnd($start, $month - 1)->addDays($earlyDays);
+    }
+
+    public static function isEarly(
+        CarbonInterface|string $start,
+        CarbonInterface|string $asOf,
+        int $earlyDays,
+        int $earlyMonths,
+        ?int $monthsElapsed = null,
+    ): bool {
+        if ($earlyDays <= 0) {
+            return false;
+        }
+
+        $until = self::earlyUntil($start, $monthsElapsed ?? self::monthsElapsed($start, $asOf), $earlyDays, $earlyMonths);
+
+        return $until && CarbonImmutable::parse($asOf)->startOfDay()->lessThanOrEqualTo($until);
     }
 
     /** @return string money (2 dp) */

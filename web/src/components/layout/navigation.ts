@@ -92,7 +92,8 @@ export const navigation: NavGroup[] = [
     icon: Boxes,
     items: [
       { label: 'Karats & Rates', to: '/masters/karats', permission: 'karat_rates.manage' },
-      { label: 'Pawn Schemes', to: '/masters/schemes', permission: 'schemes.manage' },
+      { label: 'Loan Rates', to: '/masters/loan-rates', permission: 'schemes.manage' },
+      { label: 'Letter Setup', to: '/masters/schemes', permission: 'schemes.manage' },
       { label: 'Item Categories', to: '/masters/categories', permission: 'masters.manage' },
       { label: 'Item Setup', to: '/masters/article-types', permission: 'masters.manage' },
       { label: 'Conditions', to: '/masters/conditions', permission: 'masters.manage' },

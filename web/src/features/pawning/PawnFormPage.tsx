@@ -1,16 +1,18 @@
 import { Check, Circle, Gem, Plus, Scale, Trash2 } from 'lucide-react'
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Button, Card, InfoTip, Input, PageHeader, Select, Spinner, Textarea } from '@/components/ui'
 import { useAuth } from '@/features/auth/AuthProvider'
 import { api, errorMessage } from '@/lib/api'
 import { useDebounced, useLookups } from '@/lib/hooks'
+import { rateText } from '@/lib/interest'
 import type { Customer } from '@/lib/types'
 import { cn, formatMoney } from '@/lib/utils'
 import { CustomerPicker } from './CustomerPicker'
 import { DayNotOpenNotice } from './dayOpening'
 import { LoanDetails, longDate } from './LoanDetails'
+import { selectScheme } from './schemeSelection'
 import { SchemePicker, useSchemes } from './schemePicker'
 import type { ApprovalNeeded, LoanQuote, PawnTicket } from './types'
 
@@ -113,29 +115,41 @@ export function PawnFormPage({ mode }: { mode: 'new' | 'opening' }) {
   const [customer, setCustomer] = useState<Customer | null>(null)
   const [rows, setRows] = useState<Row[]>([newRow()])
   const [amount, setAmount] = useState('')
-  const [months, setMonths] = useState('')
+  const [chosenMonths, setMonths] = useState('')
   const [pawnDate, setPawnDate] = useState('')
   const [legacyNo, setLegacyNo] = useState('')
   const [remarks, setRemarks] = useState('')
-  const [schemeId, setSchemeId] = useState('')
+  const [chosenScheme, setSchemeId] = useState('')
   const [monthsPaid, setMonthsPaid] = useState('')
-  const [quote, setQuote] = useState<LoanQuote | null>(null)
+  const [result, setResult] = useState<{ input: string; quote: LoanQuote } | null>(null)
   const [quoteError, setQuoteError] = useState<string | null>(null)
   const [quoting, setQuoting] = useState(false)
   const [saving, setSaving] = useState(false)
   const [errors, setErrors] = useState<Record<string, string>>({})
 
   const complete = rows.filter(rowComplete)
+  const isSilver = complete.some((r) =>
+    lookups?.karats.find((k) => k.id === Number(r.karat_id))?.metal === 'silver'
+    || lookups?.article_categories.find((c) => c.id === Number(r.category_id))?.metal === 'silver',
+  )
+  const { eligible, automatic, selected } = selectScheme(complete.length ? schemes : [], isSilver, amount, chosenScheme, opening)
+  const schemeId = selected ? String(selected.id) : ''
+  const version = selected?.current_version
+  const maxTerm = version?.max_term_months ?? 0
+  const months = opening ? chosenMonths : maxTerm ? String(Math.min(Number(chosenMonths) || maxTerm, maxTerm)) : ''
   const quoteNow = JSON.stringify({
     items: complete.map(toItem), amount: amount || null, ...(!opening && { months: months ? Number(months) : null }),
     scheme_id: schemeId ? Number(schemeId) : null,
   })
   const quoteInput = useDebounced(quoteNow, 400)
+  const quote = result?.input === quoteNow ? result.quote : null
 
   useEffect(() => {
     const body = JSON.parse(quoteInput) as { items: unknown[]; amount: string | null }
     if (body.items.length === 0) {
-      setQuote(null)
+      setResult(null)
+      setQuoting(false)
+      setQuoteError(null)
       return
     }
     let cancelled = false
@@ -144,7 +158,7 @@ export function PawnFormPage({ mode }: { mode: 'new' | 'opening' }) {
       .post<{ data: LoanQuote }>('/api/v1/loans/quote', body)
       .then((r) => {
         if (cancelled) return
-        setQuote(r.data.data)
+        setResult({ input: quoteInput, quote: r.data.data })
         setQuoteError(null)
       })
       .catch((e) => !cancelled && setQuoteError(errorMessage(e)))
@@ -154,25 +168,18 @@ export function PawnFormPage({ mode }: { mode: 'new' | 'opening' }) {
     }
   }, [quoteInput])
 
-  // A gold scheme cannot stay chosen when the articles turn out to be silver, and the reverse.
-  const isSilver = quote?.is_silver
-  useEffect(() => {
-    if (isSilver !== undefined) setSchemeId('')
-  }, [isSilver])
-
   const update = (key: number, patch: Partial<Row>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)))
   const typesFor = (categoryId: string) => (lookups?.article_types ?? []).filter((t) => String(t.category_id) === categoryId)
 
   // Above the maximum or the staff limit is allowed, but a second person must approve. Opening tickets were lent long ago.
   const approvalReasons = opening ? [] : (quote?.approval_reasons ?? [])
   const maxLoan = quote?.max_loan
-  const maxTerm = lookups?.schemes.find((s) => String(s.id) === schemeId)?.current_version?.max_term_months ?? 0
   const articlesDone = complete.length === rows.length
   const loanDone = !!schemeId && Number(amount) > 0 && Number(months) > 0 && (!opening || (!!pawnDate && !!legacyNo))
   // Opening tickets started in the past, so a preview from today would be wrong.
   const preview = opening ? null : (quote?.preview ?? null)
   const previewDue = preview?.schedule.find((r) => r.is_due_date)
-  const canSubmit = customer && articlesDone && loanDone && (opening || maxLoan)
+  const canSubmit = customer && articlesDone && loanDone && !quoting && !quoteError && quote?.is_silver === isSilver && !!quote.rate_range && (opening || !!preview)
 
   const submit = async () => {
     setSaving(true)
@@ -199,11 +206,8 @@ export function PawnFormPage({ mode }: { mode: 'new' | 'opening' }) {
     }
   }
 
-  const monthOptions = useMemo(() => {
-    // An old loan may have had a longer term than the scheme allows now.
-    const max = opening ? Math.max(12, maxTerm) : maxTerm
-    return Array.from({ length: Math.max(0, max) }, (_, i) => i + 1)
-  }, [maxTerm, opening])
+  // An old loan may have had a longer term than the scheme allows now.
+  const monthOptions = Array.from({ length: opening ? Math.max(12, maxTerm) : maxTerm }, (_, i) => i + 1)
 
   // Share of the market value being lent (display only; the API enforces the limit).
   const ltv = Number(quote?.market_value) > 0 && Number(amount) > 0 ? (Number(amount) / Number(quote?.market_value)) * 100 : 0
@@ -224,14 +228,14 @@ export function PawnFormPage({ mode }: { mode: 'new' | 'opening' }) {
         description={
           opening
             ? 'Enter a loan that was given before this system (paper / old system). The ledger records it against the head-office account, not today\'s cash.'
-            : 'Values use today\'s market rates. Choose the scheme; it sets the maximum loan. A larger loan is sent for approval.'
+            : 'Values use today\'s market rates. Enter the loan amount to match a scheme and its rate. Loans above the maximum need approval.'
         }
       />
       <DayNotOpenNotice />
       {lookups && schemes.length === 0 && (
         <p role="alert" className="mb-5 rounded-xl bg-warning/15 px-4 py-3 text-sm">
-          This branch has no active pawn scheme, so loans cannot be given.{' '}
-          {can('schemes.manage') ? <Link to="/masters/schemes" className="font-medium text-primary hover:underline">Add a scheme</Link> : 'Ask an administrator to add one under Pawn Schemes.'}
+          This branch needs a loan rate before it can give loans.{' '}
+          {can('schemes.manage') ? <Link to="/masters/loan-rates" className="font-medium underline">Set up loan rates</Link> : 'Ask a manager to set one up in Masters → Loan Rates.'}
         </p>
       )}
 
@@ -359,16 +363,6 @@ export function PawnFormPage({ mode }: { mode: 'new' | 'opening' }) {
 
           <Step n={3} title="Loan" done={loanDone}>
             <Card className="space-y-5 p-5">
-              {quote ? (
-                <SchemePicker
-                  isSilver={quote.is_silver}
-                  value={schemeId}
-                  error={errors.scheme_id}
-                  onChange={(id, max) => { setSchemeId(id); if (!opening && (!months || Number(months) > max)) setMonths(String(max)) }}
-                />
-              ) : (
-                <p className="text-sm text-muted-foreground">Complete an article to choose the scheme.</p>
-              )}
               <div className="grid gap-5 md:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
                 {/* Amount */}
                 <div className="space-y-1.5">
@@ -381,8 +375,8 @@ export function PawnFormPage({ mode }: { mode: 'new' | 'opening' }) {
                       id="loan-amount"
                       type="number"
                       min={0}
-                      step="1"
-                      inputMode="numeric"
+                      step="0.01"
+                      inputMode="decimal"
                       value={amount}
                       onChange={(e) => setAmount(e.target.value)}
                       aria-invalid={!!(errors.amount || errors.principal)}
@@ -399,7 +393,7 @@ export function PawnFormPage({ mode }: { mode: 'new' | 'opening' }) {
                       Use maximum · {formatMoney(maxLoan)}
                     </button>
                   ) : (
-                    <p className="text-xs text-muted-foreground">{quote ? 'Choose a scheme' : 'Add an article'} to see how much can be lent.</p>
+                    <p className="text-xs text-muted-foreground">{!complete.length ? 'Add an article to see how much can be lent.' : schemeId ? 'Checking the loan amount…' : 'Choose a matching scheme to see the maximum.'}</p>
                   )}
                 </div>
 
@@ -415,6 +409,19 @@ export function PawnFormPage({ mode }: { mode: 'new' | 'opening' }) {
                   {errors.months && <p className="text-xs text-destructive">{errors.months}</p>}
                 </div>
               </div>
+
+              {complete.length > 0 ? (
+                <SchemePicker
+                  schemes={eligible}
+                  isSilver={isSilver}
+                  automatic={automatic}
+                  value={schemeId}
+                  error={errors.scheme_id || (schemeId && quote && Number(amount) > 0 && !quote.rate_range ? 'This scheme does not cover the entered amount.' : undefined)}
+                  onChange={setSchemeId}
+                />
+              ) : (
+                <p className="text-sm text-muted-foreground">Complete an article to see matching schemes.</p>
+              )}
 
               {opening && (
                 <div className="grid gap-4 sm:grid-cols-3">
@@ -490,7 +497,7 @@ export function PawnFormPage({ mode }: { mode: 'new' | 'opening' }) {
                     <SummaryRow label="To redeem on due date"><b className="font-medium">{formatMoney(previewDue.total)}</b></SummaryRow>
                   </>
                 )}
-                {quote.monthly_rate && <SummaryRow label="Interest">{Number(quote.monthly_rate)}% per started month</SummaryRow>}
+                {quote.monthly_rate && version && <SummaryRow label="Interest">{rateText(version, quote.monthly_rate, amount)}</SummaryRow>}
               </div>
             )}
 

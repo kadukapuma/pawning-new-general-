@@ -79,3 +79,8 @@ function openDay(): void
 {
     api_('POST', '/day-opening')->assertOk()->assertJsonPath('data.is_open', true);
 }
+
+function earlyScheme(): PawnScheme
+{
+    return newScheme(['rate3' => 4, 'early_rate' => 1, 'early_days' => 7, 'early_months' => 2], 'EARLY');
+}

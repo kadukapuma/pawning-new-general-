@@ -13,6 +13,7 @@ import { CustomersPage } from '@/features/customers/CustomersPage'
 import { BanksPage } from '@/features/masters/BanksPage'
 import { KaratsPage } from '@/features/masters/KaratsPage'
 import { ArticleTypesPage, BranchesPage, CategoriesPage, ConditionsPage } from '@/features/masters/masterPages'
+import { LoanRatesPage } from '@/features/masters/LoanRatesPage'
 import { SchemesPage } from '@/features/masters/SchemesPage'
 import { PawnFormPage } from '@/features/pawning/PawnFormPage'
 import { TicketPrintPage, TransactionPrintPage } from '@/features/pawning/PrintPages'
@@ -100,6 +101,7 @@ const router = createBrowserRouter([
       { path: 'reports/:report', element: <ReportsPage /> },
       { path: 'pawning/stock-check', element: <StockCheckPage /> },
       { path: 'masters/karats', element: <KaratsPage /> },
+      { path: 'masters/loan-rates', element: <LoanRatesPage /> },
       { path: 'masters/schemes', element: <SchemesPage /> },
       { path: 'masters/categories', element: <CategoriesPage /> },
       { path: 'masters/article-types', element: <ArticleTypesPage /> },

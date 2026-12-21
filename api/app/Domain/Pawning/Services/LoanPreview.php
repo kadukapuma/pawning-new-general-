@@ -4,6 +4,7 @@ namespace App\Domain\Pawning\Services;
 
 use App\Domain\Core\Support\Money;
 use App\Domain\Masters\Models\PawnSchemeVersion;
+use App\Domain\Masters\Services\LetterSettings;
 use App\Domain\Pawning\Calculation\CycleDates;
 use App\Domain\Pawning\Calculation\RedemptionCalculator;
 use App\Domain\Pawning\Calculation\StartedMonthInterest;
@@ -17,6 +18,8 @@ use Carbon\CarbonImmutable;
  */
 class LoanPreview
 {
+    public function __construct(private LetterSettings $settings) {}
+
     /** Null until there is an amount and a term. */
     public function make(PawnSchemeVersion $version, ?string $amount, ?int $months): ?array
     {
@@ -24,7 +27,13 @@ class LoanPreview
             return null;
         }
         $amount = Money::of($amount);
+        $range = $version->rateRange($amount);
+        if (! $range) {
+            return null;
+        }
+        $letters = $this->settings->resolve($version->scheme->metal, $version);
         $start = CarbonImmutable::today();
+        $rates = $version->earlyRatesFor($amount);
         $due = CycleDates::maturity($start, $months);
 
         return [
@@ -32,32 +41,54 @@ class LoanPreview
             'amount' => $amount,
             'start_date' => $start->toDateString(),
             'due_date' => $due->toDateString(),
-            'monthly_rate' => (string) $version->rate3,
-            'monthly_interest' => StartedMonthInterest::interest($amount, (string) $version->rate3, 1),
+            'rate_range' => $range,
+            'monthly_rate' => $range['rate'],
+            'early_rates' => array_map(fn ($row) => $row + [
+                'interest' => StartedMonthInterest::interest($amount, $row['rate'], 1),
+            ], array_values($rates)),
+            'early_days' => $version->early_days,
+            'early_months' => $version->early_months,
+            'early_rate' => (string) $version->early_rate,
+            'early_interest' => StartedMonthInterest::interest($amount, (string) $version->early_rate, 1),
+            'monthly_interest' => StartedMonthInterest::interest($amount, $range['rate'], 1),
             'service_charge' => Money::of($version->service_charge),
             'stamp_duty' => Money::of($version->stamp_duty),
-            'postage_charge' => Money::of($version->postage_charge),
+            'postage_charge' => Money::of($letters->postage_charge),
             'min_capital_after_part_payment' => Money::of($version->min_capital_after_part_payment),
-            'letters' => [$version->letter_2_days, $version->letter_3_days, $version->forfeit_reminder_days],
-            'schedule' => $this->schedule($version, $amount, $start, $months),
+            'letters' => [$letters->letter_2_days, $letters->letter_3_days, $letters->forfeit_reminder_days],
+            'schedule' => $this->schedule($version, $amount, $start, $months, $rates, $range['rate']),
         ];
     }
 
-    /** What redeeming costs up to the end of every month of the term. */
-    private function schedule(PawnSchemeVersion $v, string $amount, CarbonImmutable $start, int $months): array
+    /** What redeeming costs at each early cutoff and month end of the term. */
+    private function schedule(PawnSchemeVersion $v, string $amount, CarbonImmutable $start, int $months, array $rates, string $monthlyRate): array
     {
-        return array_map(function (int $n) use ($v, $amount, $start, $months) {
-            $s = TicketStatement::startedMonths($amount, $start, StartedMonthInterest::periodEnd($start, $n), (string) $v->rate3, 0, (string) $v->service_charge);
+        $dates = [];
+        for ($n = 1; $n <= $months; $n++) {
+            $until = StartedMonthInterest::earlyUntil($start, $n, $rates[$n]['days'] ?? 0, $n);
+            if ($until) {
+                $dates[] = $until;
+            }
+            $dates[] = StartedMonthInterest::periodEnd($start, $n);
+        }
+
+        return array_map(function (CarbonImmutable $date) use ($v, $amount, $start, $months, $rates, $monthlyRate) {
+            $s = TicketStatement::startedMonths(
+                $amount, $start, $date, $monthlyRate, 0, (string) $v->service_charge,
+                earlyRatesByMonth: $rates,
+            );
             $totals = RedemptionCalculator::totals($s, (string) $v->stamp_duty);
 
             return [
                 'date' => $s->calculationDate,
                 'months' => $s->monthsDue,
-                'is_due_date' => $n === $months,
+                'early_rate' => $s->earlyRate,
+                'early_applied' => $s->earlyApplied,
+                'is_due_date' => $s->monthsDue === $months && ! $s->earlyApplied,
                 'interest' => $s->interest,
                 'charges' => Money::add($s->serviceCharge, $totals['stamp_duty']),
                 'total' => $totals['payable'],
             ];
-        }, range(1, $months));
+        }, $dates);
     }
 }

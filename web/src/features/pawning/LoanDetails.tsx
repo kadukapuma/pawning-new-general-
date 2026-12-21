@@ -1,6 +1,7 @@
 import { CalendarClock, Coins, Percent, RefreshCw, type LucideIcon } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { Badge, Button, Card, Table, Td, Th } from '@/components/ui'
+import { rangeText, rateText } from '@/lib/interest'
 import { cn, formatMoney } from '@/lib/utils'
 import type { LoanPreview } from './types'
 
@@ -35,6 +36,8 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
 /** Everything to explain to the customer before the loan is given. All amounts come from the API. */
 export function LoanDetails({ preview: p, stale }: { preview: LoanPreview; stale: boolean }) {
   const [all, setAll] = useState(false)
+  const earlyAmounts = new Map(p.early_rates.map((r) => [r.month, r.interest]))
+  const early = earlyAmounts.size > 0
   const rows = all ? p.schedule : p.schedule.filter((r, i) => i < FIRST_ROWS || r.is_due_date)
   const hidden = p.schedule.length - rows.length
   const due = p.schedule.find((r) => r.is_due_date)
@@ -57,9 +60,13 @@ export function LoanDetails({ preview: p, stale }: { preview: LoanPreview; stale
       </div>
 
       <Part icon={Percent} title="Interest">
+        <p className="mb-1 text-xs text-muted-foreground">Loan range · {rangeText(p.rate_range)}</p>
         <p className="text-sm">
-          <b className="font-medium">{percent(p.monthly_rate)}</b> for every month that has started: <b className="font-medium">{formatMoney(p.monthly_interest)}</b> a month on this loan.
+          {rateText(p, p.monthly_rate, p.amount)}. A full month costs <b>{formatMoney(p.monthly_interest)}</b>.
         </p>
+        {early && (
+          <p className="mt-2 text-sm">Each early rate applies only to that month through the date shown. Earlier unpaid months cost the full rate.</p>
+        )}
         <p className="mt-2 text-xs text-muted-foreground">The rate stays the same until the ticket is renewed, even if the scheme changes.</p>
       </Part>
 
@@ -78,11 +85,14 @@ export function LoanDetails({ preview: p, stale }: { preview: LoanPreview; stale
                 <Td>
                   <span className="whitespace-nowrap">Up to {longDate(r.date)}</span>
                   <div className="text-xs text-muted-foreground">
-                    {r.months} month{r.months === 1 ? '' : 's'}{r.is_due_date && ' · due date'}
+                    {r.months} month{r.months === 1 ? '' : 's'}{r.early_rate && ` · early rate ${percent(r.early_rate)}`}{r.is_due_date && ' · due date'}
                   </div>
                 </Td>
                 <Td className="text-right whitespace-nowrap tabular-nums">
                   {plain(r.interest)}
+                  {r.early_applied && r.months > 1 && (
+                    <div className="text-xs text-muted-foreground">This month {formatMoney(earlyAmounts.get(r.months))}</div>
+                  )}
                   <div className="text-xs text-muted-foreground">{percent(((Number(r.interest) / Number(p.amount)) * 100).toFixed(2))}</div>
                 </Td>
                 {charges > 0 && <Td className="hidden text-right whitespace-nowrap tabular-nums sm:table-cell">{plain(r.charges)}</Td>}
@@ -105,7 +115,7 @@ export function LoanDetails({ preview: p, stale }: { preview: LoanPreview; stale
           <Fact label="Service charge">{formatMoney(p.service_charge)}</Fact>
           <Fact label="Stamp duty">{formatMoney(p.stamp_duty)}</Fact>
           <Fact label="Postage, each letter">{formatMoney(p.postage_charge)}</Fact>
-          <Fact label="Loan left after part payment">at least {formatMoney(p.min_capital_after_part_payment)}</Fact>
+          <Fact label={early ? 'Minimum loan after partial renewal' : 'Loan left after part payment'}>at least {formatMoney(p.min_capital_after_part_payment)}</Fact>
         </dl>
         <p className="mt-3 text-xs text-muted-foreground">
           Service charge and stamp duty are collected when redeeming or renewing, at the amounts in force on that day. Postage is added only if a reminder letter is printed.
@@ -115,7 +125,12 @@ export function LoanDetails({ preview: p, stale }: { preview: LoanPreview; stale
       <Part icon={RefreshCw} title="Renewal and late payment">
         <ul className="list-disc space-y-1.5 pl-5 text-sm">
           <li>On renewal, the customer pays the interest, this ticket closes, and a new ticket opens for the remaining loan.</li>
-          <li>A part payment must cover all interest due. The due date stays the same.</li>
+          {early ? (
+            <>
+              <li>Use Renew to pay only interest or part of the loan. Unblock a blocked ticket first.</li>
+              <li>Interest starts again on the renewal day under the new scheme terms. Redeeming that day incurs interest on the new ticket too.</li>
+            </>
+          ) : <li>A part payment must cover all interest due. The due date stays the same.</li>}
           <li>
             If not settled: letter 1 on {longDate(p.due_date)}, letter 2 after {letter2} more days, letter 3 after {letter3} more days. The articles can be forfeited {forfeit} days after letter 3.
           </li>

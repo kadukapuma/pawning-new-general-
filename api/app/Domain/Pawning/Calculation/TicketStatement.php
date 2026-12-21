@@ -9,7 +9,7 @@ use Carbon\CarbonInterface;
 /**
  * What a ticket owes on a date.
  *
- *   interest        = full started months not yet paid
+ *   interest        = unpaid started months, with optional early rate on the last
  *   arrears_total   = interest + service charge + unpaid letter postage   (no capital)
  *   redemption_total= capital + arrears_total
  *
@@ -35,9 +35,13 @@ final class TicketStatement
         public readonly int $monthsDue,
         public readonly int $monthsElapsed,
         public readonly string $interestCoversTo,
+        public readonly bool $earlyApplied = false,
+        public readonly ?string $earlyUntil = null,
+        public readonly ?string $earlyRate = null,
     ) {}
 
     /**
+     * @param  array<int, array{days: int, rate: string, month: int}>|null  $earlyRatesByMonth
      * @param  array<int, string|int|float>  $letterCharges
      */
     public static function startedMonths(
@@ -49,11 +53,24 @@ final class TicketStatement
         string|int|float $serviceCharge = 0,
         array $letterCharges = [],
         string|int|float $letterChargesPaid = 0,
+        int $earlyDays = 0,
+        int $earlyMonths = 0,
+        string $earlyRate = '0',
+        ?array $earlyRatesByMonth = null,
     ): self {
         $asOf = CarbonImmutable::parse($asOf)->startOfDay();
         $elapsed = StartedMonthInterest::monthsElapsed($start, $asOf);
         $due = max(0, $elapsed - $monthsPaid);
-        $interest = StartedMonthInterest::interest($principal, $monthlyRate, $due);
+        if ($earlyRatesByMonth !== null) {
+            $row = $earlyRatesByMonth[$elapsed] ?? null;
+            $earlyDays = $row['days'] ?? 0;
+            $earlyRate = $row['rate'] ?? '0';
+            $earlyMonths = $elapsed;
+        }
+        $early = $due > 0 && StartedMonthInterest::isEarly($start, $asOf, $earlyDays, $earlyMonths, $elapsed);
+        $interest = $early
+            ? Dec::money(Dec::pct($principal, Dec::add(Dec::mul($monthlyRate, $due - 1), $earlyRate)))
+            : StartedMonthInterest::interest($principal, $monthlyRate, $due);
 
         $letters = [1 => '0.00', 2 => '0.00', 3 => '0.00'];
         foreach ($letterCharges as $no => $amount) {
@@ -65,6 +82,9 @@ final class TicketStatement
 
         return new self(
             calculationDate: $asOf->toDateString(),
+            earlyApplied: $early,
+            earlyRate: $early ? $earlyRate : null,
+            earlyUntil: $early ? StartedMonthInterest::earlyUntil($start, $elapsed, $earlyDays, $earlyMonths)->toDateString() : null,
             days: StartedMonthInterest::days($start, $asOf),
             principal: Money::of($principal),
             interest: $interest,
@@ -86,6 +106,9 @@ final class TicketStatement
             'days' => $this->days,
             'principal' => $this->principal,
             'interest' => $this->interest,
+            'early_rate' => $this->earlyRate,
+            'early_applied' => $this->earlyApplied,
+            'early_until' => $this->earlyUntil,
             'service_charge' => $this->serviceCharge,
             'letter_charges' => $this->letterCharges,
             'letter_charge' => $this->letterCharge,

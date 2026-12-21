@@ -1,6 +1,8 @@
 import { useAuth } from '@/features/auth/AuthProvider'
 import { useLookups } from '@/lib/hooks'
+import { schemeRateText } from '@/lib/interest'
 import { cn } from '@/lib/utils'
+import { branchSchemes } from './schemeSelection'
 import type { TicketScheme } from './types'
 
 /**
@@ -10,27 +12,24 @@ import type { TicketScheme } from './types'
 export function useSchemes(own?: TicketScheme) {
   const { user } = useAuth()
   const { data } = useLookups()
-  const usable: TicketScheme[] = (data?.schemes ?? []).filter(
-    (s) => s.is_active && s.current_version && s.branches.some((b) => b.id === user?.current_branch_id),
-  )
+  const usable: TicketScheme[] = branchSchemes(data?.schemes ?? [], user?.current_branch_id)
   return own?.current_version && !usable.some((s) => s.id === own.id) ? [own, ...usable] : usable
 }
 
-/** Staff choose the scheme themselves. */
-export function SchemePicker({ own, isSilver, value, onChange, error }: {
-  own?: TicketScheme
+export function SchemePicker({ schemes, isSilver, value, onChange, error, automatic = false }: {
+  schemes: TicketScheme[]
+  automatic?: boolean
   isSilver: boolean
   value: string
   onChange: (id: string, maxTerm: number) => void
   error?: string
 }) {
-  const schemes = useSchemes(own).filter((s) => (s.metal === 'silver') === isSilver)
   return (
     <div className="space-y-1.5">
       <span className="text-sm font-medium">Scheme <span className="text-destructive">*</span></span>
       {schemes.length === 0 ? (
         <p className="text-sm text-destructive">
-          This branch has no scheme for {isSilver ? 'silver' : 'gold'}. Ask an administrator to add one under Pawn Schemes.
+          No {isSilver ? 'silver' : 'gold'} scheme in this branch covers this loan. Check the amount or ask an administrator.
         </p>
       ) : (
         <div className="grid grid-cols-[repeat(auto-fit,minmax(11rem,1fr))] gap-2" role="radiogroup" aria-label="Scheme">
@@ -43,15 +42,15 @@ export function SchemePicker({ own, isSilver, value, onChange, error }: {
                 type="button"
                 role="radio"
                 aria-checked={on}
-                onClick={() => onChange(String(s.id), v.max_term_months)}
+                onClick={() => !automatic && onChange(String(s.id), v.max_term_months)}
                 className={cn(
                   'rounded-xl border px-3 py-2 text-left transition-[border-color]',
                   on ? 'border-primary bg-primary/10 ring-1 ring-primary' : 'bg-popover/60 hover:border-ring',
                 )}
               >
-                <span className="block text-sm font-medium">{s.code} · {s.name}</span>
+                <span className="block text-sm font-medium">{s.code} · {s.name}{automatic && on && ' · Auto-selected'}</span>
                 <span className="block text-xs text-muted-foreground tabular-nums">
-                  {Number(v.rate3)}% / month · up to {Number(v.max_loan_percent)}% of value · {v.max_term_months} mo
+                  {schemeRateText(v)} · up to {Number(v.max_loan_percent)}% of value · {v.max_term_months} mo
                 </span>
               </button>
             )

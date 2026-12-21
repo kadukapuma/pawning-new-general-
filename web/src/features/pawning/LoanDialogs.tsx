@@ -6,10 +6,12 @@ import { toast } from 'sonner'
 import { Button, Dialog, Field, Input, Select, Spinner, Textarea } from '@/components/ui'
 import { useAuth } from '@/features/auth/AuthProvider'
 import { api, errorMessage } from '@/lib/api'
+import { rangeText } from '@/lib/interest'
+import type { RateRange } from '@/lib/types'
 import { formatMoney } from '@/lib/utils'
 import { Line, useQuote, useSubmit } from './ActionDialogs'
 import { SchemePicker, useSchemes } from './schemePicker'
-import type { ApprovalNeeded, PawnTicket, Statement } from './types'
+import { interestLabel, type ApprovalNeeded, type PawnTicket, type Statement } from './types'
 
 type Common = { ticket: PawnTicket; open: boolean; onClose: () => void; onDone: (txnId: number) => void }
 
@@ -18,7 +20,7 @@ function Owed({ s }: { s: Statement }) {
   return (
     <>
       <Line label="Loan" value={formatMoney(s.principal)} />
-      <Line label={m ? `Interest (${m} month${m === 1 ? '' : 's'})` : `Interest (paid to ${s.interest_covers_to})`} value={formatMoney(s.interest)} />
+      <Line label={m ? interestLabel(s) : `Interest (paid to ${s.interest_covers_to})`} value={formatMoney(s.interest)} />
       {Number(s.letter_charge) > 0 && <Line label="Letter postage" value={formatMoney(s.letter_charge)} />}
     </>
   )
@@ -51,7 +53,7 @@ export function TakePaymentDialog({ ticket, open, onClose, onDone }: Common) {
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>Cancel</Button>
-          <Button loading={saving} disabled={!Number(amount) || short} onClick={() => submit({ amount, discount: discount || 0, remarks: remarks || null })}>Save & print</Button>
+          <Button loading={saving} disabled={!q || !Number(amount) || short || quote.updating} onClick={() => submit({ amount, discount: discount || 0, remarks: remarks || null })}>Save & print</Button>
         </>
       }
     >
@@ -96,10 +98,15 @@ export function TakePaymentDialog({ ticket, open, onClose, onDone }: Common) {
 /* ================================================================ Renew */
 
 type RenewalQuote = {
+  interest_restarts: boolean
   statement: Statement
   stamp_duty: string
+  /** Interest and charges less the discount; the rest of the payment reduces the loan. */
+  due: string
+  principal_payment: string
   to_collect: string
   new_principal: string
+  new_rate_range: RateRange | null
   max_loan: string | null
   is_silver: boolean
   new_maturity: string
@@ -122,7 +129,7 @@ export function RenewLoanDialog({ ticket, open, onClose, onDone }: Common) {
   const quote = useQuote<RenewalQuote>(
     ['loan-renew-quote', ticket.id],
     `${url}/quote`,
-    { months: Number(months), principal_payment: payment || 0, discount: discount || 0, ...(scheme && { scheme_id: scheme }) },
+    { months: Number(months), discount: discount || 0, ...(payment && { amount: payment }), ...(scheme && { scheme_id: scheme }) },
     open,
   )
 
@@ -138,6 +145,10 @@ export function RenewLoanDialog({ ticket, open, onClose, onDone }: Common) {
   }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const q = quote.data
+  const short = !!q && !!payment && Number(payment) < Number(q.due)
+  const paysAll = !!q && Number(q.new_principal) <= 0
+  const amountError = short ? `At least ${formatMoney(q.due)} is needed for the interest and charges.` : paysAll ? 'This pays the whole loan. Use Redeem instead.' : undefined
+  const isSilver = q?.is_silver ?? ticket.scheme?.metal === 'silver'
   const maxTerm = schemes.find((s) => String(s.id) === scheme)?.current_version?.max_term_months ?? 1
 
   const submit = async () => {
@@ -145,7 +156,7 @@ export function RenewLoanDialog({ ticket, open, onClose, onDone }: Common) {
     setErrors({})
     try {
       const r = await api.post<{ data: { id: number } & ApprovalNeeded }>(url, {
-        scheme_id: Number(scheme), months: Number(months), principal_payment: payment || 0, discount: discount || 0,
+        scheme_id: Number(scheme), months: Number(months), amount: payment || null, discount: discount || 0,
       })
       if (r.data.data.approval) {
         toast.info('Sent for approval. Nothing is collected until it is approved.')
@@ -172,63 +183,80 @@ export function RenewLoanDialog({ ticket, open, onClose, onDone }: Common) {
       open={open}
       onClose={onClose}
       size="xl"
-      title={`Renew — ${ticket.receipt_no}`}
+      title={`Take payment and renew — ${ticket.receipt_no}`}
       description="The customer pays the interest due and, if they wish, part of the loan. This receipt closes and a new one opens for the rest. The articles stay here."
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>Cancel</Button>
-          <Button loading={saving} disabled={!scheme || !q} onClick={submit}>{q?.approval_reasons.length ? 'Send for approval' : 'Renew & print'}</Button>
+          <Button loading={saving} disabled={!scheme || !q?.new_rate_range || !!amountError || quote.updating} onClick={submit}>{q?.approval_reasons.length ? 'Send for approval' : 'Renew & print'}</Button>
         </>
       }
     >
-      {quote.isError ? (
-        <p className="text-sm text-destructive">{errorMessage(quote.error)}</p>
-      ) : !q ? (
-        <Spinner />
-      ) : (
-        <div className="grid gap-5 md:grid-cols-2">
-          <div className="space-y-4">
-            <Field label="Part of the loan paid now (Rs.)" error={errors.principal_payment} hint="On top of the interest. Leave empty to pay only what is due.">
-              <Input type="number" min={0} value={payment} onChange={(e) => setPayment(e.target.value)} />
+      <div className="grid gap-5 md:grid-cols-2">
+        <div className="space-y-4">
+          <Field label="Amount the customer pays (Rs.)" error={errors.amount ?? amountError} hint="Interest and charges are taken first. The rest reduces the loan. Leave empty to pay only what is due.">
+            <Input type="number" min={0} step="any" value={payment} placeholder={q?.due} onChange={(e) => setPayment(e.target.value)} autoFocus className="text-lg font-semibold" />
+          </Field>
+          {can('pawn.discount') && (
+            <Field label="Discount (Rs.)" error={errors.discount}>
+              <Input type="number" min={0} value={discount} onChange={(e) => setDiscount(e.target.value)} />
             </Field>
-            {can('pawn.discount') && (
-              <Field label="Discount (Rs.)" error={errors.discount}>
-                <Input type="number" min={0} value={discount} onChange={(e) => setDiscount(e.target.value)} />
-              </Field>
-            )}
-            <SchemePicker
-              own={ticket.scheme}
-              isSilver={q.is_silver}
-              value={scheme}
-              error={errors.scheme_id}
-              onChange={(id, max) => { setScheme(id); if (Number(months) > max) setMonths(String(max)) }}
-            />
-            <Field label="New term (months)" error={errors.months}>
-              <Select value={months} onChange={(e) => setMonths(e.target.value)} disabled={!scheme}>
-                {Array.from({ length: maxTerm }, (_, i) => i + 1).map((m) => <option key={m} value={m}>{m}</option>)}
-              </Select>
-            </Field>
-          </div>
-          <div className="rounded-lg bg-secondary/50 p-4">
-            <p className="mb-1 text-xs font-semibold text-muted-foreground uppercase">Owed today</p>
-            <Owed s={q.statement} />
-            {Number(q.statement.service_charge) > 0 && <Line label="Service charge" value={formatMoney(q.statement.service_charge)} />}
-            {Number(q.stamp_duty) > 0 && <Line label="Stamp duty" value={formatMoney(q.stamp_duty)} />}
-            <Line label="Collect now" value={formatMoney(q.to_collect)} strong />
-            <p className="mt-4 mb-1 text-xs font-semibold text-muted-foreground uppercase">New ticket</p>
-            <Line label="Loan" value={formatMoney(q.new_principal)} strong />
-            <Line label="Due date" value={q.new_maturity} tone="muted" />
-            <Line label="Interest paid to" value={q.statement.interest_covers_to} tone="muted" />
-            {q.max_loan && <Line label="Maximum loan today" value={formatMoney(q.max_loan)} tone="muted" />}
-            {q.approval_reasons.map((r) => (
-              <p key={r} className="mt-2 flex gap-2 rounded-lg bg-warning/15 p-2 text-sm">
-                <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
-                {r}. A second person must approve.
-              </p>
-            ))}
-          </div>
+          )}
+          <SchemePicker
+            schemes={schemes.filter((s) => (s.metal === 'silver') === isSilver)}
+            isSilver={isSilver}
+            value={scheme}
+            error={errors.scheme_id}
+            onChange={(id, max) => { setScheme(id); if (Number(months) > max) setMonths(String(max)) }}
+          />
+          <Field label="New term (months)" error={errors.months}>
+            <Select value={months} onChange={(e) => setMonths(e.target.value)} disabled={!scheme}>
+              {Array.from({ length: maxTerm }, (_, i) => i + 1).map((m) => <option key={m} value={m}>{m}</option>)}
+            </Select>
+          </Field>
         </div>
-      )}
+        <div className="rounded-lg bg-secondary/50 p-4">
+          {quote.isError ? <p role="alert" className="text-sm text-destructive">{errorMessage(quote.error)}</p> : !q ? <Spinner /> : (
+            <>
+              <p className="mb-1 text-xs font-semibold text-muted-foreground uppercase">Owed today</p>
+              <Owed s={q.statement} />
+              {Number(q.statement.service_charge) > 0 && <Line label="Service charge" value={formatMoney(q.statement.service_charge)} />}
+              {Number(q.stamp_duty) > 0 && <Line label="Stamp duty" value={formatMoney(q.stamp_duty)} />}
+              {Number(discount) > 0 && <Line label="Discount" value={`− ${formatMoney(discount)}`} tone="success" />}
+              <Line label="Interest and charges to pay" value={formatMoney(q.due)} strong />
+              {!amountError && (
+                <>
+                  <p className="mt-4 mb-1 text-xs font-semibold text-muted-foreground uppercase">This payment</p>
+                  <Line label="1. Interest and charges" value={formatMoney(q.due)} />
+                  <Line label="2. Taken off the loan" value={formatMoney(q.principal_payment)} tone="success" />
+                  <Line label="Collect now" value={formatMoney(q.to_collect)} strong />
+                </>
+              )}
+              {!amountError && <>
+              <p className="mt-4 mb-1 text-xs font-semibold text-muted-foreground uppercase">New ticket</p>
+              <Line label="Loan" value={formatMoney(q.new_principal)} strong />
+              {q.new_rate_range ? (
+                <>
+                  <Line label="Monthly rate" value={`${Number(q.new_rate_range.rate)}%`} />
+                  <Line label="Loan range" value={rangeText(q.new_rate_range)} tone="muted" />
+                </>
+              ) : scheme && <p className="text-sm text-destructive">Choose a scheme covering the remaining loan.</p>}
+              <Line label="Due date" value={q.new_maturity} tone="muted" />
+              {q.interest_restarts
+                ? <p className="py-1 text-sm font-medium">New interest starts today</p>
+                : <Line label="Interest paid to" value={q.statement.interest_covers_to} tone="muted" />}
+              {q.max_loan && <Line label="Maximum loan today" value={formatMoney(q.max_loan)} tone="muted" />}
+              {q.approval_reasons.map((r) => (
+                <p key={r} className="mt-2 flex gap-2 rounded-lg bg-warning/15 p-2 text-sm">
+                  <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+                  {r}. A second person must approve.
+                </p>
+              ))}
+              </>}
+            </>
+          )}
+        </div>
+      </div>
     </Dialog>
   )
 }

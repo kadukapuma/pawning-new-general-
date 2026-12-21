@@ -98,11 +98,13 @@ class LoanController extends Controller
         $this->authorize('pawn.renew');
         $d = $request->validate([
             'scheme_id' => ['nullable', 'integer', 'exists:pawn_schemes,id'], 'months' => ['nullable', 'integer', 'min:1', 'max:60'],
+            'amount' => ['nullable', 'numeric', 'min:0', 'prohibits:principal_payment'],
             'principal_payment' => ['nullable', 'numeric', 'min:0'], 'discount' => ['nullable', 'numeric', 'min:0'],
         ]);
 
         return $this->respond($s->quote($ticket, isset($d['scheme_id']) ? (int) $d['scheme_id'] : null,
-            (string) ($d['principal_payment'] ?? 0), (string) ($d['discount'] ?? 0), (int) ($d['months'] ?? 1)));
+            (string) ($d['principal_payment'] ?? 0), (string) ($d['discount'] ?? 0), (int) ($d['months'] ?? 1),
+            isset($d['amount']) ? (string) $d['amount'] : null));
     }
 
     public function renew(Request $request, PawnTicket $ticket, LoanRenewalService $s, SlipNotifier $slips): JsonResponse
@@ -110,6 +112,7 @@ class LoanController extends Controller
         $this->authorize('pawn.renew');
         $result = $s->renew($ticket->id, $request->validate([
             'scheme_id' => ['required', 'integer', 'exists:pawn_schemes,id'], 'months' => ['required', 'integer', 'min:1', 'max:60'],
+            'amount' => ['nullable', 'numeric', 'min:0', 'prohibits:principal_payment'],
             'principal_payment' => ['nullable', 'numeric', 'min:0'], 'discount' => ['nullable', 'numeric', 'min:0'],
             'remarks' => ['nullable', 'string', 'max:500'],
         ]));

@@ -10,9 +10,19 @@ class PawnTicketResource extends JsonResource
 {
     public ?array $statement = null;
 
+    /** Every receipt of the loan (RenewalHistory); only on a single ticket. */
+    public ?array $renewals = null;
+
     public function withStatement(array $statement): static
     {
         $this->statement = $statement;
+
+        return $this;
+    }
+
+    public function withRenewals(array $renewals): static
+    {
+        $this->renewals = $renewals;
 
         return $this;
     }
@@ -32,6 +42,7 @@ class PawnTicketResource extends JsonResource
             'status' => $this->status,
             'renewed_from' => $this->whenLoaded('renewedFrom', fn () => $this->renewedFrom ? ['id' => $this->renewedFrom->id, 'receipt_no' => $this->renewedFrom->receipt_no] : null),
             'renewed_to' => $this->whenLoaded('renewedTo', fn () => $this->renewedTo ? ['id' => $this->renewedTo->id, 'receipt_no' => $this->renewedTo->receipt_no] : null),
+            'renewals' => $this->when($this->renewals !== null, fn () => $this->renewals),
             'arrears_stage' => $this->arrears_stage,
             'is_blocked' => $this->is_blocked,
             'block_reason' => $this->block_reason,

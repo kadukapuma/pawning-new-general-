@@ -110,7 +110,7 @@ class PawnService
             'market_value' => $valuation['market_value'],
             'principal_original' => $amount,
             'principal_current' => $amount,
-            'monthly_interest_rate' => $version->rate3,
+            'monthly_interest_rate' => $version->rateRange($amount)['rate'],
             'is_opening' => $opening,
             'legacy_receipt_no' => $legacyNo,
             'created_by' => auth()->id(),

@@ -6,7 +6,7 @@ import { useAuth } from '@/features/auth/AuthProvider'
 import { api, errorMessage } from '@/lib/api'
 import { useDebounced } from '@/lib/hooks'
 import { cn, formatMoney } from '@/lib/utils'
-import type { PawnTicket, Statement } from './types'
+import { interestLabel, type PawnTicket, type Statement } from './types'
 
 type Common = { ticket: PawnTicket; open: boolean; onClose: () => void; onDone: (txnId: number) => void }
 
@@ -24,7 +24,7 @@ function StatementLines({ s }: { s: Statement }) {
     <>
       <Line label="Capital" value={formatMoney(s.principal)} />
       <Line
-        label={`Interest (${s.months_due} month${s.months_due === 1 ? '' : 's'})`}
+        label={interestLabel(s)}
         value={formatMoney(s.interest)}
       />
       {Number(s.service_charge) > 0 && <Line label="Service charge" value={formatMoney(s.service_charge)} />}
@@ -58,14 +58,20 @@ export function useSubmit(url: string, ticket: PawnTicket, onDone: (id: number) 
   return { saving, errors, submit, setErrors }
 }
 
+/** Live totals for a loan dialog. The last totals stay on screen while new ones load; do not save while `updating`. */
 export function useQuote<T>(key: unknown[], url: string, params: Record<string, string | number>, enabled: boolean) {
-  const debounced = useDebounced(params, 350)
-  return useQuery({
+  // Debounce the text: a new params object on every render would restart the timer forever.
+  const input = JSON.stringify(params)
+  const debounced = useDebounced(input, 350)
+  const query = useQuery({
     queryKey: [...key, debounced],
-    queryFn: async () => (await api.get<{ data: T }>(url, { params: debounced })).data.data,
+    queryFn: async () => (await api.get<{ data: T }>(url, { params: JSON.parse(debounced) })).data.data,
     enabled,
     retry: false,
+    // Never carry totals over from another ticket.
+    placeholderData: (last, lastQuery) => (lastQuery?.queryKey[1] === key[1] ? last : undefined),
   })
+  return { ...query, updating: query.isFetching || input !== debounced }
 }
 
 /* ================================================================ Redemption */
@@ -93,33 +99,33 @@ export function RedemptionDialog({ ticket, open, onClose, onDone }: Common) {
       size="md"
       title={`Redeem — ${ticket.receipt_no}`}
       description="Closes the ticket and releases all articles to the customer."
-      footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button variant="accent" loading={saving} onClick={() => submit({ discount: discount || 0, cash_received: cash || null })}>Redeem & print</Button></>}
+      footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button variant="accent" loading={saving} disabled={!q || quote.updating} onClick={() => submit({ discount: discount || 0, cash_received: cash || null })}>Redeem & print</Button></>}
     >
-      {!q ? <Spinner /> : (
-        <div className="space-y-4">
+      <div className="space-y-4">
+        {quote.isError ? <p role="alert" className="text-sm text-destructive">{errorMessage(quote.error)}</p> : !q ? <Spinner /> : (
           <div className="rounded-lg bg-secondary/50 p-4">
             <StatementLines s={q.statement} />
             {Number(q.totals.stamp_duty) > 0 && <Line label="Stamp duty" value={formatMoney(q.totals.stamp_duty)} />}
             {Number(q.totals.discount) > 0 && <Line label="Discount" value={`− ${formatMoney(q.totals.discount)}`} tone="success" />}
             <Line label="Payable" value={formatMoney(q.totals.payable)} strong />
           </div>
-          <div className="grid gap-4 sm:grid-cols-2">
-            {can('pawn.discount') && (
-              <Field label="Discount (Rs.)" error={errors.discount}>
-                <Input type="number" min={0} value={discount} onChange={(e) => setDiscount(e.target.value)} />
-              </Field>
-            )}
-            <Field label="Cash received (Rs.)" error={errors.cash_received} hint="Leave empty if exactly the payable amount. Up to Rs. 5 difference is booked as rounding.">
-              <Input type="number" min={0} value={cash} onChange={(e) => setCash(e.target.value)} placeholder={q.totals.payable} />
+        )}
+        <div className="grid gap-4 sm:grid-cols-2">
+          {can('pawn.discount') && (
+            <Field label="Discount (Rs.)" error={errors.discount}>
+              <Input type="number" min={0} value={discount} onChange={(e) => setDiscount(e.target.value)} />
             </Field>
-          </div>
-          {cash && diff !== 0 && (
-            <p className={cn('text-sm', Math.abs(diff) < 5 ? 'text-muted-foreground' : 'text-destructive')}>
-              Rounding {diff > 0 ? '+' : '−'}{formatMoney(Math.abs(diff))}{Math.abs(diff) >= 5 && ' — too large'}
-            </p>
           )}
+          <Field label="Cash received (Rs.)" error={errors.cash_received} hint="Leave empty if exactly the payable amount. Up to Rs. 5 difference is booked as rounding.">
+            <Input type="number" min={0} value={cash} onChange={(e) => setCash(e.target.value)} placeholder={q?.totals.payable} />
+          </Field>
         </div>
-      )}
+        {cash && diff !== 0 && (
+          <p className={cn('text-sm', Math.abs(diff) < 5 ? 'text-muted-foreground' : 'text-destructive')}>
+            Rounding {diff > 0 ? '+' : '−'}{formatMoney(Math.abs(diff))}{Math.abs(diff) >= 5 && ' — too large'}
+          </p>
+        )}
+      </div>
     </Dialog>
   )
 }

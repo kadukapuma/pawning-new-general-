@@ -5,12 +5,14 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Badge, Button, Card, Input, Spinner, Table, Td, Th } from '@/components/ui'
 import { useAuth } from '@/features/auth/AuthProvider'
+import { earlyRates } from '@/lib/interest'
 import { api, errorMessage } from '@/lib/api'
 import { formatMoney } from '@/lib/utils'
 import { ReasonDialog, RedemptionDialog } from './ActionDialogs'
 import { DayNotOpenNotice } from './dayOpening'
+import { RenewalHistory } from './RenewalHistory'
 import { RenewLoanDialog, TakePaymentDialog } from './LoanDialogs'
-import { itemStatusLabel, statusTone, txnLabel, type PawnTicket, type Statement } from './types'
+import { interestLabel, interestTerms, itemStatusLabel, statusTone, txnLabel, type PawnTicket, type Statement } from './types'
 import { openPrintPreview } from '@/lib/print'
 
 type DialogName = 'part-payment' | 'renewal' | 'redeem' | 'block' | 'unblock' | 'reverse' | null
@@ -48,6 +50,7 @@ export function TicketDetailPage() {
   if (ticket.isError || !ticket.data) return <p className="text-destructive">Ticket not found in this branch.</p>
   const t = ticket.data
   const s = asOf && projected.data ? projected.data : t.statement
+  const early = !!t.scheme_version && earlyRates(t.scheme_version, t.principal_original).length > 0
   const active = t.status === 'active'
   const canReverse = can('pawn.reverse') && ['active', 'redeemed', 'renewed'].includes(t.status)
   const reversedIds = new Set(t.transactions?.map((x) => x.reversal_of_id))
@@ -88,11 +91,12 @@ export function TicketDetailPage() {
           </p>
           {t.renewed_from && <p className="text-sm">Renewed from <Link className="text-primary hover:underline" to={`/pawning/tickets/${t.renewed_from.id}`}>receipt {t.renewed_from.receipt_no}</Link></p>}
           {t.renewed_to && <p className="text-sm">Renewed to <Link className="text-primary hover:underline" to={`/pawning/tickets/${t.renewed_to.id}`}>receipt {t.renewed_to.receipt_no}</Link></p>}
-          {t.is_blocked && <p className="mt-1 text-sm text-destructive">Blocked: {t.block_reason}</p>}
+          {active && early && !t.is_blocked && <p className="mt-1 text-sm text-muted-foreground">Use “Take payment and renew” to pay only interest or part of the loan.</p>}
+          {t.is_blocked && <p className="mt-1 text-sm text-destructive">Blocked: {t.block_reason}{early && ' · Unblock before taking a payment or redeeming.'}</p>}
         </div>
         <div className="flex flex-wrap gap-2">
-          {active && can('pawn.part_payment') && <Button onClick={() => setDialog('part-payment')}><Wallet className="size-4" /> Take payment</Button>}
-          {active && can('pawn.renew') && <Button variant="secondary" disabled={t.is_blocked} onClick={() => setDialog('renewal')}><RefreshCw className="size-4" /> Renew</Button>}
+          {active && !early && can('pawn.part_payment') && <Button onClick={() => setDialog('part-payment')}><Wallet className="size-4" /> Take payment</Button>}
+          {active && can('pawn.renew') && <Button variant="secondary" disabled={t.is_blocked} onClick={() => setDialog('renewal')}><RefreshCw className="size-4" /> Take payment and renew</Button>}
           {active && can('pawn.redeem') && <Button variant="accent" disabled={t.is_blocked} onClick={() => setDialog('redeem')}><Banknote className="size-4" /> Redeem</Button>}
           <Button variant="secondary" onClick={() => openPrintPreview(`/print/ticket/${t.id}`, `Pawn ticket ${t.receipt_no}`)}><Printer className="size-4" /> Print ticket</Button>
           {active && can('pawn.block') && (
@@ -116,7 +120,7 @@ export function TicketDetailPage() {
             <dl className="space-y-1 text-sm">
               <Row label="As of">{s.calculation_date} ({s.days} day{s.days === 1 ? '' : 's'})</Row>
               <Row label="Capital">{formatMoney(s.principal)}</Row>
-              <Row label={`Interest (${s.months_due} month${s.months_due === 1 ? '' : 's'})`}>{formatMoney(s.interest)}</Row>
+              <Row label={interestLabel(s)}>{formatMoney(s.interest)}</Row>
               <Row label="Service charge">{formatMoney(s.service_charge)}</Row>
               <Row label="Letter postage">{formatMoney(s.letter_charge)}</Row>
               <Row label="Arrears (excl. capital)">{formatMoney(s.arrears_total)}</Row>
@@ -148,11 +152,13 @@ export function TicketDetailPage() {
             <Row label="Interest counted from">{t.cycle_start_date}</Row>
             {active && t.statement?.months_due === 0 && <Row label="Interest paid to">{t.statement.interest_covers_to}</Row>}
             <Row label="Maturity">{t.maturity_date} ({t.valid_months} mo)</Row>
-            <Row label="Rate">{Number(t.monthly_interest_rate)}% / month</Row>
+            <Row label="Rate">{interestTerms(t) || `${Number(t.monthly_interest_rate)}% / month`}</Row>
             <Row label="Article value">{formatMoney(t.assessed_value)}</Row>
           </dl>
         </Card>
       </div>
+
+      <RenewalHistory steps={t.renewals ?? []} currentId={t.id} />
 
       <Card>
         <h2 className="px-4 pt-4 text-sm font-semibold">Articles ({t.items?.length}) · {Number(t.net_weight).toFixed(3)} g net</h2>
@@ -243,14 +249,16 @@ export function TicketDetailPage() {
 
       {active && (
         <>
-          <TakePaymentDialog ticket={t} open={dialog === 'part-payment'} onClose={() => setDialog(null)} onDone={done} />
+          {!early && <TakePaymentDialog ticket={t} open={dialog === 'part-payment'} onClose={() => setDialog(null)} onDone={done} />}
           <RenewLoanDialog ticket={t} open={dialog === 'renewal'} onClose={() => setDialog(null)} onDone={done} />
           <RedemptionDialog ticket={t} open={dialog === 'redeem'} onClose={() => setDialog(null)} onDone={done} />
           <ReasonDialog
             open={dialog === 'block' || dialog === 'unblock'}
             onClose={() => setDialog(null)}
             title={dialog === 'block' ? 'Block ticket' : 'Unblock ticket'}
-            description={dialog === 'block' ? 'A blocked ticket cannot be redeemed or renewed. Part payments are still allowed.' : 'Allow redemption and renewal again.'}
+            description={dialog !== 'block' ? 'Allow redemption and renewal again.' : early
+              ? 'This ticket must be unblocked before the customer can renew or redeem it.'
+              : 'A blocked ticket cannot be redeemed or renewed. Part payments are still allowed.'}
             confirmLabel={dialog === 'block' ? 'Block' : 'Unblock'}
             danger={dialog === 'block'}
             onConfirm={async (reason) => {

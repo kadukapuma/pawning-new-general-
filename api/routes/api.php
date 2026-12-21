@@ -14,7 +14,9 @@ use App\Domain\Customers\Http\Controllers\CustomerController;
 use App\Domain\Masters\Http\Controllers\ArticleMasterController;
 use App\Domain\Masters\Http\Controllers\KaratController;
 use App\Domain\Masters\Http\Controllers\LookupController;
+use App\Domain\Masters\Http\Controllers\LetterSettingsController;
 use App\Domain\Masters\Http\Controllers\PawnSchemeController;
+use App\Domain\Masters\Models\LetterSetting;
 use App\Domain\Pawning\Http\Controllers\LoanController;
 use App\Domain\Pawning\Http\Controllers\PawnTicketController;
 use App\Domain\Printing\Http\Controllers\PrintDesignController;
@@ -185,6 +187,9 @@ Route::prefix('v1')->group(function () {
         Route::put('/karats/{karat}', [KaratController::class, 'update']);
         Route::get('/karats/{karat}/rates', [KaratController::class, 'history']);
         Route::post('/karat-rates', [KaratController::class, 'updateRates']);
+
+        Route::get('/letter-settings', [LetterSettingsController::class, 'index']);
+        Route::put('/letter-settings/{metal}', [LetterSettingsController::class, 'update'])->whereIn('metal', LetterSetting::METALS);
 
         Route::get('/schemes', [PawnSchemeController::class, 'index']);
         Route::post('/schemes', [PawnSchemeController::class, 'store']);

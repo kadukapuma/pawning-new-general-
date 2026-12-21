@@ -33,6 +33,12 @@ export type ArticleCategory = { id: number; name: string; metal: string; is_acti
 export type ArticleType = { id: number; category_id: number; code: string; name: string; sub_category?: string | null; is_active?: boolean; category?: { id: number; name: string } }
 export type ArticleCondition = { id: number; name: string; is_active?: boolean }
 
+/** `early_rates` is missing in older versions: the type then shares the scheme's early rates. */
+export type AmountRate = { from: Money; rate: string; early_rates?: EarlyRate[] | null }
+export type RateRange = { from: Money; to: Money | null; rate: string }
+
+export type EarlyRate = { month: number; days: number; rate: string }
+
 export type SchemeVersion = {
   id: number
   scheme_id: number
@@ -45,14 +51,14 @@ export type SchemeVersion = {
   max_loan_percent: string
   /** Interest per started month, in percent. */
   rate3: string
+  amount_rates: AmountRate[] | null
+  early_rates: EarlyRate[] | null
+  early_days: number
+  early_months: number
+  early_rate: string
   service_charge: Money
-  service_charge_below_threshold: Money
-  service_charge_above_percent: string
-  service_charge_threshold: Money
-  document_charge: Money
   stamp_duty: Money
   postage_charge: Money
-  letter_1_days: number
   letter_2_days: number
   letter_3_days: number
   forfeit_reminder_days: number

@@ -1,4 +1,5 @@
-import type { Money, Scheme, SchemeVersion } from '@/lib/types'
+import { rateText } from '@/lib/interest'
+import type { RateRange, EarlyRate, Money, Scheme, SchemeVersion } from '@/lib/types'
 
 export type Statement = {
   calculation_date: string
@@ -13,6 +14,9 @@ export type Statement = {
   /** Started months not paid yet. */
   months_due: number
   interest_covers_to: string
+  early_rate: string | null
+  early_applied: boolean
+  early_until: string | null
 }
 
 export type TicketItem = {
@@ -55,6 +59,27 @@ export type TicketTxn = {
   created_by: string | null
 }
 
+/** One receipt of a renewed loan. `renewal`: what was paid to close it; null on the latest receipt. */
+export type RenewalStep = {
+  id: number
+  receipt_no: string
+  status: TicketStatus
+  pawn_date: string
+  maturity_date: string
+  principal: Money
+  monthly_interest_rate: string
+  renewal: {
+    txn_no: string
+    date: string
+    interest: Money
+    charges: Money
+    discount: Money
+    principal_paid: Money
+    cash_received: Money
+    created_by: string | null
+  } | null
+}
+
 /** `metal` and `current_version` only on a single ticket, not in lists. */
 export type TicketScheme = Pick<Scheme, 'id' | 'code' | 'name'> & Partial<Pick<Scheme, 'metal' | 'current_version'>>
 
@@ -71,6 +96,8 @@ export type PawnTicket = {
   status: TicketStatus
   renewed_from?: { id: number; receipt_no: string } | null
   renewed_to?: { id: number; receipt_no: string } | null
+  /** Every receipt of the loan, oldest first; empty when never renewed. Only on a single ticket. */
+  renewals?: RenewalStep[]
   arrears_stage: string
   is_blocked: boolean
   block_reason: string | null
@@ -105,15 +132,21 @@ export type LoanPreview = {
   start_date: string
   due_date: string
   monthly_rate: string
+  rate_range: RateRange
   monthly_interest: Money
+  early_rate: string
+  early_days: number
+  early_months: number
+  early_interest: Money
+  early_rates: (EarlyRate & { interest: Money })[]
   service_charge: Money
   stamp_duty: Money
   postage_charge: Money
   min_capital_after_part_payment: Money
   /** Days: letter 2 after letter 1, letter 3 after letter 2, forfeit after letter 3. */
   letters: [number, number, number]
-  /** One row per month of the term. `date` is the last day the amount applies. */
-  schedule: { date: string; months: number; is_due_date: boolean; interest: Money; charges: Money; total: Money }[]
+  /** Early cutoffs and month ends. `date` is the last day the amount applies. */
+  schedule: { date: string; months: number; is_due_date: boolean; early_rate: string | null; early_applied: boolean; interest: Money; charges: Money; total: Money }[]
 }
 
 /** Value of the articles; the limit is known once staff choose a scheme. */
@@ -127,6 +160,7 @@ export type LoanQuote = {
   max_loan: Money | null
   max_loan_percent: string | null
   monthly_rate: string | null
+  rate_range: RateRange | null
   max_term: number | null
   approval_reasons: string[]
   preview: LoanPreview | null
@@ -139,7 +173,12 @@ const heldLabel: Record<string, string> = { pledged: 'held', redeemed: 'released
 export const itemStatusLabel = (status: string) => heldLabel[status] ?? status
 
 /** Interest terms printed on a ticket. */
-export const interestTerms = (t: PawnTicket) => (t.scheme_version ? `${Number(t.scheme_version.rate3)}% for every started month` : '')
+export const interestTerms = (t: PawnTicket) => (t.scheme_version ? rateText(t.scheme_version, t.scheme_version.amount_rates?.length ? t.monthly_interest_rate : t.scheme_version.rate3, t.principal_original) : '')
+
+export function interestLabel(s: Statement) {
+  const months = `${s.months_due} month${s.months_due === 1 ? '' : 's'}`
+  return s.early_applied ? `Interest (${months}, ${Number(s.early_rate)}% early rate through ${s.early_until})` : `Interest (${months})`
+}
 
 export const txnLabel: Record<TicketTxn['type'], string> = {
   pawn: 'Pawn',

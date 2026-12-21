@@ -211,3 +211,19 @@ it('cannot queue a ticket before its reminder period ends', function () {
     expect(api_('POST', '/forfeit/queue', ['ticket_ids' => [$id]])->json('data.skipped.0.reason'))
         ->toBe('Forfeit reminder period has not ended.');
 });
+
+it('applies the new schedule and postage only to letters still to be issued', function () {
+    $id = $this->ticket['id'];
+    at('2026-12-03');
+    issue(1, [$id]);
+    api_('PUT', '/letter-settings/gold', [
+        'postage_charge' => '75.50', 'letter_2_days' => 5, 'letter_3_days' => 7, 'forfeit_reminder_days' => 10,
+    ], userWithRole('head_office'))->assertOk();
+    at('2026-12-07');
+    expect(dueIds(2))->toBe([]);
+    at('2026-12-08');
+    expect(dueIds(2))->toBe([$id]);
+    expect(issue(2, [$id])['skipped'])->toBe([]);
+    expect(ArrearsLetter::orderBy('letter_no')->pluck('postage_charge')->all())->toBe(['150.00', '75.50']);
+    expect(api_('GET', "/pawn-tickets/{$id}")->json('data.statement.letter_charge'))->toBe('225.50');
+});

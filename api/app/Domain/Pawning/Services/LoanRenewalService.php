@@ -18,18 +18,25 @@ use Illuminate\Validation\ValidationException;
 /**
  * Renew: the customer pays everything due and optionally part of the loan.
  * The old ticket closes as "renewed" and a linked ticket opens with new
- * numbers, scheme and due date. It keeps the old start date and paid months,
- * so nothing is charged until the period already paid for ends.
+ * numbers, scheme and due date. Only early-rate tickets restart interest on renewal.
  */
 class LoanRenewalService extends TicketActionSupport
 {
-    public function quote(PawnTicket $ticket, ?int $schemeId, string $principalPayment = '0', string $discount = '0', int $months = 1): array
+    /**
+     * $amount is everything the customer pays: interest and charges are taken first, the rest
+     * reduces the loan. Without it, $principalPayment is paid on top of what is due.
+     */
+    public function quote(PawnTicket $ticket, ?int $schemeId, string $principalPayment = '0', string $discount = '0', int $months = 1, ?string $amount = null): array
     {
         $this->assertOpen($ticket, false);
         $ticket->loadMissing('items');
         $s = $this->calculator->statement($ticket);
         $stamp = $this->calculator->stampDuty($ticket);
         $charges = Money::add($s->interest, $s->serviceCharge, $s->letterCharge, $stamp);
+        $due = Money::max(Money::sub($charges, $discount), 0);
+        if ($amount !== null) {
+            $principalPayment = Money::max(Money::sub($amount, $due), 0);
+        }
         $newPrincipal = Money::sub($s->principal, $principalPayment);
 
         $valuation = app(ItemValuer::class)->value($ticket->items->map(fn ($i) => [
@@ -43,9 +50,13 @@ class LoanRenewalService extends TicketActionSupport
 
         return [
             'statement' => $s->toArray(),
+            'interest_restarts' => $ticket->schemeVersion->hasEarlyRate((string) $ticket->principal_original),
             'stamp_duty' => Money::of($stamp),
+            'due' => $due,
+            'principal_payment' => Money::of($principalPayment),
             'to_collect' => Money::max(Money::sub(Money::add($charges, $principalPayment), $discount), 0),
             'new_principal' => $newPrincipal,
+            'new_rate_range' => $version?->rateRange($newPrincipal),
             'market_value' => $valuation['market_value'],
             'max_loan' => $max,
             'max_term' => $version?->max_term_months,
@@ -59,7 +70,7 @@ class LoanRenewalService extends TicketActionSupport
     }
 
     /**
-     * @param  array{scheme_id:int, months:int, principal_payment?:string|float|null, discount?:string|float|null, remarks?:?string}  $data
+     * @param  array{scheme_id:int, months:int, amount?:string|float|null, principal_payment?:string|float|null, discount?:string|float|null, remarks?:?string}  $data
      */
     public function renew(int $ticketId, array $data): PawnTransaction|LoanApproval
     {
@@ -75,24 +86,29 @@ class LoanRenewalService extends TicketActionSupport
     private function run(int $ticketId, array $data, ?LoanApproval $approval): PawnTransaction|LoanApproval
     {
         $ticket = $this->lock($ticketId, false);
-        $payment = Money::of($data['principal_payment'] ?? 0);
+        $amount = isset($data['amount']) ? Money::of($data['amount']) : null;
+        $field = $amount !== null ? 'amount' : 'principal_payment';
         $discount = Money::of($data['discount'] ?? 0);
         $months = (int) $data['months'];
         $this->assertDiscountAllowed($discount);
 
-        $q = $this->quote($ticket, (int) $data['scheme_id'], $payment, $discount, $months);
+        $q = $this->quote($ticket, (int) $data['scheme_id'], Money::of($data['principal_payment'] ?? 0), $discount, $months, $amount);
+        $payment = $q['principal_payment'];
         $s = $q['_statement'];
         $new = $q['new_principal'];
 
+        if ($amount !== null && Money::compare($amount, $q['due']) < 0) {
+            throw ValidationException::withMessages(['amount' => 'At least Rs. '.number_format((float) $q['due'], 2).' is needed for the interest and charges.']);
+        }
         if (! Money::isPositive($new)) {
-            throw ValidationException::withMessages(['principal_payment' => 'This pays the whole loan. Use Redeem instead.']);
+            throw ValidationException::withMessages([$field => 'This pays the whole loan. Use Redeem instead.']);
         }
         if (Money::compare($discount, $q['_charges']) > 0) {
             throw ValidationException::withMessages(['discount' => 'Discount cannot be more than the interest and charges.']);
         }
         $version = app(SchemeSelector::class)->chosen((int) $data['scheme_id'], $new, $q['is_silver'], $ticket->branch_id, $ticket->scheme_id);
         if (Money::isPositive($payment) && Money::compare($new, $version->min_capital_after_part_payment) < 0) {
-            throw ValidationException::withMessages(['principal_payment' => 'At least Rs. '.number_format((float) $version->min_capital_after_part_payment, 2).' of the loan must remain.']);
+            throw ValidationException::withMessages([$field => 'At least Rs. '.number_format((float) $version->min_capital_after_part_payment, 2).' of the loan must remain.']);
         }
         if ($months < 1 || $months > $version->max_term_months) {
             throw ValidationException::withMessages(['months' => "Term must be 1 to {$version->max_term_months} months."]);
@@ -130,8 +146,8 @@ class LoanRenewalService extends TicketActionSupport
             'ticket_no' => $this->sequences->next('ticket', $ticket->branch_id),
             'stock_no' => $this->sequences->next('stock', $ticket->branch_id),
             'pawn_date' => today(),
-            'cycle_start_date' => $ticket->cycle_start_date,
-            'interest_months_paid' => max($ticket->interest_months_paid, $s->monthsElapsed),
+            'cycle_start_date' => $q['interest_restarts'] ? today() : $ticket->cycle_start_date,
+            'interest_months_paid' => $q['interest_restarts'] ? 0 : max($ticket->interest_months_paid, $s->monthsElapsed),
             'maturity_date' => $q['new_maturity'],
             'valid_months' => $months,
             'gross_weight' => $valuation['gross_weight'],
@@ -140,7 +156,7 @@ class LoanRenewalService extends TicketActionSupport
             'market_value' => $valuation['market_value'],
             'principal_original' => $new,
             'principal_current' => $new,
-            'monthly_interest_rate' => $version->rate3,
+            'monthly_interest_rate' => $version->rateRange($new)['rate'],
             'created_by' => auth()->id(),
             'updated_by' => auth()->id(),
         ]);

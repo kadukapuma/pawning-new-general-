@@ -12,8 +12,8 @@ use Carbon\CarbonInterface;
 
 /**
  * Feeds a ticket from the database into the pure calculation engine.
- * - Monthly rate: the ticket's frozen scheme version.
- * - Service charge, stamp duty, postage: the scheme version in force on the
+ * - Monthly and early rates: those of the original loan amount, even when a payment lowers the balance.
+ * - Service charge, stamp duty: the scheme version in force on the
  *   date (old "forward terms"), falling back to the ticket's version.
  * - Letter postage: letters actually issued in the ticket's current cycle.
  */
@@ -64,7 +64,8 @@ class TicketCalculator
             principal: (string) $t->principal_current,
             start: $t->cycle_start_date,
             asOf: $asOf,
-            monthlyRate: (string) $t->schemeVersion->rate3,
+            monthlyRate: (string) ($t->schemeVersion->amount_rates ? $t->monthly_interest_rate : $t->schemeVersion->rate3),
+            earlyRatesByMonth: $t->schemeVersion->earlyRatesFor((string) $t->principal_original),
             monthsPaid: $t->interest_months_paid,
             serviceCharge: (string) $this->chargesVersion($t, $asOf)->service_charge,
             letterCharges: $this->letterCharges($t),

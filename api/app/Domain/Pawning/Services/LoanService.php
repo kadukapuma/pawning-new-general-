@@ -17,7 +17,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
- * New loan. Staff choose the scheme; the maximum is a
+ * New loan. The selected scheme determines the amount range and rate, and the maximum is a
  * percentage of market value. Above the maximum or the staff member's own
  * limit, a LoanApproval is created instead and no money moves.
  */
@@ -37,15 +37,21 @@ class LoanService
     {
         $valuation = $this->valuer->value($items);
         $version = $schemeId ? $this->selector->versionOn($schemeId, today()) : null;
+        $preview = $version && $amount !== null && $months
+            ? app(LoanPreview::class)->make($version->load('scheme'), $amount, $months)
+            : null;
+        $range = $preview['rate_range'] ?? ($amount !== null ? $version?->rateRange($amount) : null);
+        $monthlyRate = $amount === null && ! $version?->amount_rates ? $version?->rate3 : ($range['rate'] ?? null);
         $max = $version ? Valuation::maxLoan($valuation['market_value'], $version->max_loan_percent) : null;
 
         return $valuation + [
             'max_loan' => $max,
             'max_loan_percent' => $version?->max_loan_percent,
-            'monthly_rate' => $version?->rate3,
+            'monthly_rate' => $monthlyRate,
+            'rate_range' => $range,
             'max_term' => $version?->max_term_months,
             'approval_reasons' => $max !== null && $amount !== null ? $this->approvalReasons($amount, $max) : [],
-            'preview' => $version ? app(LoanPreview::class)->make($version->load('scheme'), $amount, $months) : null,
+            'preview' => $preview,
         ];
     }
 

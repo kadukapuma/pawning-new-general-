@@ -2,6 +2,7 @@
 
 namespace App\Domain\Arrears\Services;
 
+use App\Domain\Masters\Services\LetterSettings;
 use App\Domain\Pawning\Calculation\ArrearsSchedule;
 use App\Domain\Pawning\Models\ArrearsLetter;
 use App\Domain\Pawning\Models\PawnTicket;
@@ -20,7 +21,7 @@ use Illuminate\Support\Facades\DB;
  */
 class ArrearsService
 {
-    public function __construct(private TicketCalculator $calculator) {}
+    public function __construct(private TicketCalculator $calculator, private LetterSettings $settings) {}
 
     /**
      * Where a ticket is in its letter schedule.
@@ -31,7 +32,7 @@ class ArrearsService
     public function schedule(PawnTicket $t, ?CarbonImmutable $today = null): array
     {
         $today ??= CarbonImmutable::today();
-        $v = $this->calculator->chargesVersion($t, $today);
+        $v = $this->settings->resolve($t->scheme->metal, $this->calculator->chargesVersion($t, $today));
         $printed = $this->printed($t);
         $intervals = [2 => (int) $v->letter_2_days, 3 => (int) $v->letter_3_days];
         $next = collect([1, 2, 3])->first(fn ($n) => empty($printed[$n]));
@@ -121,6 +122,7 @@ class ArrearsService
                 }
 
                 $version = $this->calculator->chargesVersion($t);
+                $postage = $this->settings->resolve($t->scheme->metal, $version)->postage_charge;
                 $letter = ArrearsLetter::create([
                     'pawn_ticket_id' => $t->id,
                     'branch_id' => $t->branch_id,
@@ -128,12 +130,12 @@ class ArrearsService
                     'letter_no' => $letterNo,
                     'due_date' => $schedule['next_due'],
                     'issued_at' => now(),
-                    'postage_charge' => $version->postage_charge,
+                    'postage_charge' => $postage,
                     'service_charge' => $letterNo === 1 ? $version->service_charge : 0,
                     'issued_by' => auth()->id(),
                 ]);
                 $t->update(['arrears_stage' => "letter_{$letterNo}"]);
-                PawnTicketEvent::record($t, "letter_{$letterNo}_issued", "Arrears letter {$letterNo} issued", (string) $version->postage_charge,
+                PawnTicketEvent::record($t, "letter_{$letterNo}_issued", "Arrears letter {$letterNo} issued", (string) $postage,
                     ['cycle' => $t->letter_cycle, 'due_date' => $schedule['next_due']]);
 
                 $letters[] = $letter;
