@@ -14,10 +14,12 @@ use RuntimeException;
  * Brings customers over from the old system (data/legacy_customers.json, taken
  * from the old `customers` table). Not part of DatabaseSeeder: run it on purpose.
  *
- *   LEGACY_CUSTOMER_BRANCH=001 php artisan db:seed --class=LegacyCustomerSeeder --force
+ *   php artisan db:seed --class=LegacyCustomerSeeder --force
  *
- * Without LEGACY_CUSTOMER_BRANCH it asks which branch to register them at.
- * Safe to run again: customers whose NIC is already in the system are skipped.
+ * Each row carries its old branch code (BC). BRANCHES maps it to a branch of
+ * the new system, which is created with its document counters (as the Branch
+ * admin page does) if it does not exist yet. Safe to run again: the branch is
+ * reused and customers whose NIC is already in the system are skipped.
  *
  * - One customer per NIC: when the old system has several rows with the same
  *   NIC, the most recently updated one is kept.
@@ -28,14 +30,27 @@ class LegacyCustomerSeeder extends Seeder
 {
     public string $dataPath = __DIR__.'/data/legacy_customers.json';
 
-    /** Branch code to register customers at; null = LEGACY_CUSTOMER_BRANCH or ask. */
-    public ?string $branchCode = null;
+    /**
+     * Old branch code => branch in the new system. The old database holds one
+     * branch, 0001 "Pushpa Jewellers", which becomes new branch 003.
+     */
+    public const BRANCHES = [
+        '0001' => [
+            'code' => '003',
+            'name' => 'Pushpa Jewellers',
+            'address' => '67 & 69 Greens Rd, Negombo',
+            'phone' => '0779632545',
+            'opened_on' => '2026-05-19',
+        ],
+    ];
+
+    /** Old rows with no branch code belong to the old system's only branch. */
+    private const DEFAULT_OLD_BRANCH = '0001';
 
     private const TITLES = ['mr' => 'Mr', 'mrs' => 'Mrs', 'miss' => 'Miss', 'ms' => 'Ms', 'rev' => 'Rev', 'dr' => 'Dr'];
 
     public function run(SequenceService $sequences): void
     {
-        $branch = $this->branch();
         $rows = json_decode(file_get_contents($this->dataPath), true, flags: JSON_THROW_ON_ERROR);
 
         $customers = [];
@@ -58,13 +73,16 @@ class LegacyCustomerSeeder extends Seeder
         $inserted = 0;
         $placeholders = [];
 
-        DB::transaction(function () use ($customers, $existing, $branch, $sequences, &$inserted, &$placeholders) {
+        $branches = [];
+        $perBranch = [];
+
+        DB::transaction(function () use ($customers, $existing, $sequences, &$inserted, &$placeholders, &$branches, &$perBranch) {
             foreach ($customers as $nic => $c) {
+                $branch = $branches[$c['_old_branch']] ??= $this->branch($c['_old_branch']);
                 if (isset($existing[$nic])) {
                     continue;
                 }
-                $oldId = $c['_old_id'];
-                unset($c['_updated'], $c['_old_id']);
+                unset($c['_updated'], $c['_old_id'], $c['_old_branch']);
 
                 DB::table('customers')->insert($c + [
                     'branch_id' => $branch->id,
@@ -72,6 +90,7 @@ class LegacyCustomerSeeder extends Seeder
                     'status' => Customer::STATUS_ACTIVE,
                 ]);
                 $inserted++;
+                $perBranch[$branch->code] = ($perBranch[$branch->code] ?? 0) + 1;
 
                 if (str_starts_with($nic, 'OLD-')) {
                     $placeholders[] = [$nic, trim($c['first_name'].' '.$c['last_name']), $c['phone1']];
@@ -80,35 +99,48 @@ class LegacyCustomerSeeder extends Seeder
         });
 
         $this->command?->info(sprintf(
-            'Branch %s (%s): %d old rows, %d duplicate NIC rows merged, %d already in the system, %d customers added.',
-            $branch->code, $branch->name, count($rows), $duplicates, count($customers) - $inserted, $inserted,
+            '%d old rows, %d duplicate NIC rows merged, %d already in the system, %d customers added.',
+            count($rows), $duplicates, count($customers) - $inserted, $inserted,
         ));
+        foreach ($branches as $branch) {
+            $this->command?->info(sprintf('  Branch %s (%s): %d added.', $branch->code, $branch->name, $perBranch[$branch->code] ?? 0));
+        }
         if ($placeholders !== []) {
             $this->command?->warn(count($placeholders).' customers had no valid NIC and were given a placeholder. Correct them on the Customers page:');
             $this->command?->table(['NIC', 'Name', 'Phone'], $placeholders);
         }
     }
 
-    private function branch(): object
+    /** The new-system branch for an old branch code, created on first use. */
+    private function branch(string $oldCode): object
     {
-        $code = $this->branchCode ?? (env('LEGACY_CUSTOMER_BRANCH') ?: null);
-        if ($code === null) {
-            $branches = DB::table('branches')->orderBy('code')->pluck('name', 'code');
-            if ($this->command === null || $branches->isEmpty()) {
-                throw new RuntimeException('Set LEGACY_CUSTOMER_BRANCH to the branch code the customers belong to.');
-            }
-            $label = $this->command->choice(
-                'Register the old customers at which branch?',
-                $branches->map(fn ($name, $code) => "{$code} - {$name}")->values()->all(),
-            );
-            $code = Str::before($label, ' - ');
+        $b = self::BRANCHES[$oldCode]
+            ?? throw new RuntimeException("Old branch code [{$oldCode}] is not in LegacyCustomerSeeder::BRANCHES.");
+
+        $existing = DB::table('branches')->where('code', $b['code'])->first(['id', 'code', 'name']);
+        if ($existing !== null) {
+            return $existing;
         }
 
-        return DB::table('branches')->where('code', $code)->first(['id', 'code', 'name'])
-            ?? throw new RuntimeException("No branch with code [{$code}].");
+        $now = now();
+        $id = DB::table('branches')->insertGetId($b + ['is_active' => true, 'created_at' => $now, 'updated_at' => $now]);
+        foreach (DocumentSequenceSeeder::TYPES as $type => [$prefix, $padding]) {
+            DB::table('document_sequences')->insert([
+                'branch_id' => $id,
+                'doc_type' => $type,
+                'prefix' => $type === 'customer' ? $prefix.$b['code'] : $prefix,
+                'next_number' => 1,
+                'padding' => $padding,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]);
+        }
+        $this->command?->info("Created branch {$b['code']} ({$b['name']}).");
+
+        return (object) ['id' => $id, 'code' => $b['code'], 'name' => $b['name']];
     }
 
-    /** One old row → a row for the new customers table (plus _old_id and _updated for merging). */
+    /** One old row → a row for the new customers table (plus _old_id, _old_branch and _updated). */
     private function map(array $r): array
     {
         $notes = ["Imported from old system (old code {$r['Code']}, id {$r['id']})."];
@@ -147,6 +179,7 @@ class LegacyCustomerSeeder extends Seeder
             'created_at' => $r['created_at'] ?? now(),
             'updated_at' => $r['updated_at'] ?? now(),
             '_old_id' => (int) $r['id'],
+            '_old_branch' => trim((string) ($r['BC'] ?? '')) ?: self::DEFAULT_OLD_BRANCH,
             '_updated' => (string) ($r['updated_at'] ?? ''),
         ];
     }
