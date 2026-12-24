@@ -30,3 +30,14 @@ export interface PrintSize {
 
 export const A5: PrintSize = { width_mm: 148, height_mm: 210, margin_x_mm: 10, margin_y_mm: 10 }
 export const A4: PrintSize = { width_mm: 210, height_mm: 297, margin_x_mm: 12, margin_y_mm: 12 }
+/** Pre-printed continuous pawn ticket form, 9.5 × 5.5 in, measured including both feed strips. */
+export const FORM_9_5x5_5: PrintSize = { width_mm: 241.3, height_mm: 139.7, margin_x_mm: 0, margin_y_mm: 0 }
+
+/** Pictures of pre-printed forms (files in web/public/forms), shown behind the text on screen only. */
+export const FORM_BACKGROUNDS: { src: string; label: string }[] = [
+  { src: '/forms/pushpa-pawn-ticket.png', label: 'Pushpa Jewellers pawn ticket' },
+]
+
+export function isForm9_5x5_5(size: { width_mm: number; height_mm: number }): boolean {
+  return Math.abs(size.width_mm - FORM_9_5x5_5.width_mm) < 0.05 && Math.abs(size.height_mm - FORM_9_5x5_5.height_mm) < 0.05
+}

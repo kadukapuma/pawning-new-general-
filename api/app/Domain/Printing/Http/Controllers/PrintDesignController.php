@@ -135,6 +135,8 @@ class PrintDesignController extends Controller
             'template.font' => ['required', 'array'],
             'template.font.family' => ['required', 'string', 'max:100', 'regex:/^[A-Za-z0-9 ,\'\-]+$/'],
             'template.font.size' => ['required', 'numeric', 'min:4', 'max:40'],
+            // Picture of the pre-printed form, shown on screen only: one of the app's own files in /forms.
+            'template.background' => ['nullable', 'string', 'max:200', 'regex:/^\/forms\/[A-Za-z0-9_\-]+\.(png|jpe?g|webp)$/'],
             'template.elements' => ['required', 'array', 'max:200'],
             "{$el}.id" => ['required', 'string', 'max:60'],
             "{$el}.type" => ['required', Rule::in(['text', 'logo', 'line', 'box', 'table'])],
@@ -146,6 +148,8 @@ class PrintDesignController extends Controller
             "{$el}.follows" => ['nullable', 'string', 'max:60'],
             "{$el}.text" => ['nullable', 'string', 'max:5000'],
             "{$el}.fontSize" => ['nullable', 'numeric', 'min:4', 'max:72'],
+            // Line spacing in mm, for pre-printed forms.
+            "{$el}.lineHeight" => ['nullable', 'numeric', 'min:2', 'max:30'],
             "{$el}.bold" => $flag,
             "{$el}.italic" => $flag,
             "{$el}.underline" => $flag,
@@ -159,6 +163,8 @@ class PrintDesignController extends Controller
             "{$table}.rowLines" => $flag,
             "{$table}.columnLines" => $flag,
             "{$table}.repeatAcross" => ['nullable', 'integer', 'min:1', 'max:4'],
+            // Fixed row height in mm, for pre-printed forms.
+            "{$table}.rowHeight" => ['nullable', 'numeric', 'min:2', 'max:30'],
             "{$table}.columns" => ["required_with:{$table}", 'array', 'min:1', 'max:12'],
             "{$table}.columns.*.key" => ['required', 'string', 'max:40'],
             "{$table}.columns.*.label" => ['nullable', 'string', 'max:60'],

@@ -20,6 +20,8 @@ export interface TableConfig {
   columnLines?: boolean | null;
   /** Print the rows in N side-by-side groups (e.g. a repayment schedule). */
   repeatAcross?: number | null;
+  /** Fixed row height in mm (pre-printed forms): rows are this tall, cells have no padding and stay on one line. */
+  rowHeight?: number | null;
   columns: TableColumn[];
 }
 
@@ -39,6 +41,8 @@ export interface DesignElement {
   text?: string | null;
   /** Points; falls back to the document font size. */
   fontSize?: number | null;
+  /** Text only: distance between lines in mm (e.g. 5.5 to match the ruled lines of a pre-printed form). */
+  lineHeight?: number | null;
   bold?: boolean | null;
   italic?: boolean | null;
   underline?: boolean | null;
@@ -66,6 +70,11 @@ export interface PrintTemplate {
   version: 1;
   paper: PrintPaper;
   font: { family: string; size: number };
+  /**
+   * Picture of the pre-printed form (a path from FORM_BACKGROUNDS). Shown behind the text on
+   * screen only, so the preview looks like the real ticket; it is never printed.
+   */
+  background?: string | null;
   elements: DesignElement[];
 }
 

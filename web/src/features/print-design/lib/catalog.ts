@@ -1,5 +1,5 @@
 /** What each document can print: its fields, its tables, and sample values for the designer preview. */
-import { A4, A5, type PrintSize } from './paper'
+import { A4, A5, FORM_9_5x5_5, type PrintSize } from './paper'
 import type { DesignDocumentKey, DocData, TableColumn, TableRow } from './types'
 
 export interface FieldInfo {
@@ -60,8 +60,14 @@ const articleTable: TableInfo = {
     col('value', 'Value', 24, 'right'),
     col('no', '#', 6),
     col('gross', 'Gross g', 16, 'right'),
+    col('line_item', 'Item (numbered, form)', 39.5),
+    col('weight', 'Net weight with g (form)', 25),
+    col('gold', 'Gold content (form)', 25),
   ],
   sample: (i) => ({
+    line_item: `${String(i + 1).padStart(2, '0')}  ${ARTICLES[i % ARTICLES.length]}`,
+    weight: `${(8.1 + i).toFixed(3)} g`,
+    gold: '22K',
     no: String(i + 1),
     article: `${ARTICLES[i % ARTICLES.length]} (Good)`,
     karat: '22K',
@@ -76,7 +82,7 @@ const BASE: DocumentInfo[] = [
   {
     key: 'pawn_ticket',
     label: 'Pawn ticket',
-    paper: A5,
+    paper: FORM_9_5x5_5,
     fields: [
       f('title', 'Title', 'PAWN TICKET'),
       f('receipt_no', 'Receipt number', 'BAL-000123'),
@@ -89,7 +95,13 @@ const BASE: DocumentInfo[] = [
       f('loan_amount', 'Loan amount', 'Rs. 180,000.00'),
       f('total_net_weight', 'Total net weight (g)', '13.650'),
       f('total_value', 'Total article value', '248,700'),
+      f('pawn_date_dmy', 'Pawn date (DD/MM/YYYY)', '31/12/2026'),
+      f('due_date_short', 'Due date (DD/MM/YY)', '30/06/27'),
+      f('period', 'Period (e.g. 6 months)', '6 months'),
+      f('loan_amount_figures', 'Loan amount in figures, no Rs.', '180,000.00'),
+      f('loan_amount_words', 'Loan amount in words', 'One hundred eighty thousand rupees only'),
       ...CUSTOMER,
+      f('customer.name_address', 'Customer name and address (one part per line)', 'Mrs. Nadeesha Perera\n12\nTemple Road\nBalangoda'),
       f('created_by', 'Issued by', 'K. Perera'),
     ],
     tables: [articleTable],

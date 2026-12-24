@@ -3,12 +3,13 @@
  * chosen paper. The administrator then moves things around.
  */
 import { DOCUMENT_MAP } from './catalog'
-import type { PrintSize } from './paper'
+import { FORM_9_5x5_5, isForm9_5x5_5, type PrintSize } from './paper'
 import type { DesignDocumentKey, DesignElement, PrintTemplate, TableColumn } from './types'
 
 type Extra = Partial<DesignElement>
 
 export function defaultTemplate(key: DesignDocumentKey, paper: PrintSize & Partial<PrintTemplate['paper']> = DOCUMENT_MAP[key].paper): PrintTemplate {
+  if (key === 'pawn_ticket' && isForm9_5x5_5(paper)) return pawnTicketFormTemplate()
   const roll = paper.height_mm <= 0
   const W = paper.width_mm
   const H = paper.height_mm
@@ -149,6 +150,76 @@ export function defaultTemplate(key: DesignDocumentKey, paper: PrintSize & Parti
       margin_right_mm: paper.margin_right_mm ?? paper.margin_x_mm ?? mx,
     },
     font: { family: 'Arial, Helvetica, sans-serif', size: font },
+    elements,
+  }
+}
+
+/**
+ * The pre-printed continuous pawn ticket (9.5 × 5.5 in, feed strips included). Only the
+ * values are printed, each in its box on the form. Positions are millimetres from the
+ * top-left corner of the paper, measured on the form picture (public/forms/pushpa-pawn-ticket.png,
+ * 6.83 px per mm). Each value starts just after its printed label brace and sits on the
+ * label's baseline, or about 1 mm above the dotted line. Arial 9 pt, 5.5 mm line pitch.
+ *
+ * Measured on the picture (mm): branch box 164.9–218.2 × 17–27.5; top row boxes y 29.2–39.5
+ * (date 23.6–62.5, NIC 63.7–118.3, telephone 119.6–171.2, serial 172.3–218.5); name box
+ * 23.6–119.5 and articles box 120.7–218.6, both y 40.7–84.4; article headings at x 132.1
+ * (Item), 167.1 (Total/Weight), 196.3 (Gold content), baseline 48; dotted lines at y 93.3
+ * (figures 58–116.4, period 134.4–163.1, due date 194.6–218.5) and y 103.1 (words 51–161).
+ */
+function pawnTicketFormTemplate(): PrintTemplate {
+  const elements: DesignElement[] = []
+  // Single-line fields: line spacing = box height, which centres the text on the box.
+  const field = (id: string, x: number, y: number, w: number, h: number, text: string, extra: Extra = {}) =>
+    elements.push({ id, type: 'text', x, y, w, h, text, lineHeight: h, ...extra })
+
+  // A 6 mm box puts the baseline 4 mm below its top.
+  field('form-branch', 181.5, 21, 35, 6, '{{branch.name}}')
+  field('form-date', 38, 33, 23, 6, '{{pawn_date_dmy}}')
+  field('form-nic', 86.5, 33, 30, 6, '{{customer.nic}}')
+  field('form-phone', 145.5, 33, 24, 6, '{{customer.phone}}')
+  field('form-serial', 198, 33, 19.5, 6, '{{receipt_no}}')
+  // Seven lines, 5.5 mm apart, below the box heading (first baseline ≈ 50 mm).
+  field('form-name-address', 27, 46, 91, 38.5, '{{customer.name_address}}', { lineHeight: 5.5 })
+
+  // Item / total weight / gold content share one table so each row stays level.
+  // Column widths are shares of 93.5 mm, so weight and gold content start under their headings (167, 196.3).
+  const items = DOCUMENT_MAP.pawn_ticket.tables.find((table) => table.source === 'items')!
+  const column = (key: string, width: number): TableColumn => ({ ...items.columns.find((c) => c.key === key)!, width, align: 'left' })
+  elements.push({
+    id: 'form-items',
+    type: 'table',
+    x: 124,
+    y: 50,
+    w: 93.5,
+    h: 33.5,
+    table: {
+      source: 'items',
+      showHeader: false,
+      rowLines: false,
+      columnLines: false,
+      rowHeight: 5.5,
+      columns: [column('line_item', 43), column('weight', 29.3), column('gold', 21.2)],
+    },
+  })
+
+  // Baselines about 1 mm above the dotted lines (93.3 and 103.1 mm).
+  field('form-advance', 60, 88.5, 56, 5.5, '{{loan_amount_figures}}')
+  field('form-period', 136, 88.5, 27, 5.5, '{{period}}')
+  field('form-due-date', 196, 88.5, 22, 5.5, '{{due_date_short}}')
+  field('form-advance-words', 53, 98.5, 108, 5, '{{loan_amount_words}}')
+
+  return {
+    version: 1,
+    paper: {
+      ...FORM_9_5x5_5,
+      margin_top_mm: 0,
+      margin_bottom_mm: 0,
+      margin_left_mm: 0,
+      margin_right_mm: 0,
+    },
+    font: { family: 'Arial, Helvetica, sans-serif', size: 9 },
+    background: '/forms/pushpa-pawn-ticket.png',
     elements,
   }
 }

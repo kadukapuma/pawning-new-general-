@@ -3,6 +3,7 @@
  * Field keys match lib/catalog.ts. Company / branch / printed_at are added by withCommonFields.
  */
 import { interestTerms, txnLabel, type PawnTicket, type TicketTxn } from '@/features/pawning/types'
+import { amountInWords } from '@/lib/amountInWords'
 import { formatMoney } from '@/lib/utils'
 import type { DocData, TableRow } from './types'
 
@@ -30,7 +31,28 @@ function articleRows(t: PawnTicket): TableRow[] {
     gross: grams(i.gross_weight),
     net: grams(i.net_weight),
     value: plain(i.assessed_value),
+    // Pre-printed form columns: "01  Chain ×2", "8.100 g", "22K".
+    line_item: `${String(idx + 1).padStart(2, '0')}  ${i.article_type ?? i.category ?? ''}${n(i.quantity) > 1 ? ` ×${i.quantity}` : ''}`,
+    weight: `${grams(i.net_weight)} g`,
+    gold: s(i.karat),
   }))
+}
+
+/** "2026-12-31" (or an ISO date-time) → "31/12/2026", or "31/12/26" with short. */
+function dmy(value: unknown, short = false): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s(value))
+  if (!m) return s(value)
+  return `${m[3]}/${m[2]}/${short ? m[1].slice(2) : m[1]}`
+}
+
+/** Name on the first line, then the address one part per line (split on commas and line breaks). */
+function nameAndAddress(c?: { title?: string | null; full_name?: string; address?: string } | null): string {
+  const name = [c?.title, c?.full_name].filter(Boolean).join(' ')
+  const address = s(c?.address)
+    .split(/[\n,]+/)
+    .map((part) => part.trim())
+    .filter(Boolean)
+  return [name, ...address].filter(Boolean).join('\n')
 }
 
 export function ticketDoc(t: PawnTicket): DocData {
@@ -48,7 +70,13 @@ export function ticketDoc(t: PawnTicket): DocData {
       total_net_weight: grams(t.net_weight),
       total_value: plain(t.assessed_value),
       created_by: s(t.created_by),
+      pawn_date_dmy: dmy(t.pawn_date),
+      due_date_short: dmy(t.maturity_date, true),
+      period: `${t.valid_months} ${n(t.valid_months) === 1 ? 'month' : 'months'}`,
+      loan_amount_figures: money2(t.principal_original),
+      loan_amount_words: amountInWords(t.principal_original),
       ...customerFields(t.customer),
+      'customer.name_address': nameAndAddress(t.customer),
     },
     tables: { items: articleRows(t) },
   }

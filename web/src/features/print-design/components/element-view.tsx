@@ -56,14 +56,19 @@ export function TableView({
   const visible = range ? groups.slice(range[0], range[1]) : groups;
   const slots = Array.from({ length: across }, (_, i) => i);
   const rule = '1px solid #000';
+  // A fixed row height (pre-printed forms): text starts exactly at the column edge and stays on one line.
+  const fixed = config.rowHeight && config.rowHeight > 0 ? config.rowHeight : null;
 
   const cell = (columnIndex: number, slot: number, align?: string | null): CSSProperties => ({
-    padding: '0.7mm 1mm',
-    paddingLeft: slot > 0 && columnIndex === 0 ? '4mm' : '1mm',
+    padding: fixed ? 0 : '0.7mm 1mm',
+    paddingLeft: fixed ? (slot > 0 && columnIndex === 0 ? '3mm' : 0) : slot > 0 && columnIndex === 0 ? '4mm' : '1mm',
     textAlign: (align as CSSProperties['textAlign']) || 'left',
-    verticalAlign: 'top',
-    whiteSpace: 'pre-wrap',
-    overflowWrap: align === 'right' ? 'normal' : 'anywhere',
+    verticalAlign: fixed ? 'middle' : 'top',
+    whiteSpace: fixed ? 'nowrap' : 'pre-wrap',
+    overflow: fixed ? 'hidden' : undefined,
+    overflowWrap: fixed ? undefined : align === 'right' ? 'normal' : 'anywhere',
+    height: fixed ? `${fixed}mm` : undefined,
+    lineHeight: fixed ? `${fixed}mm` : undefined,
     borderLeft: config.columnLines && (columnIndex > 0 || slot > 0) ? rule : undefined,
     fontVariantNumeric: 'tabular-nums',
   });
@@ -101,7 +106,7 @@ export function TableView({
       )}
       <tbody>
         {visible.map((group, index) => (
-          <tr key={index} style={{ borderBottom: config.rowLines === false ? undefined : '1px solid #bbb' }}>
+          <tr key={index} style={{ height: fixed ? `${fixed}mm` : undefined, borderBottom: config.rowLines === false ? undefined : '1px solid #bbb' }}>
             {slots.flatMap((slot) =>
               config.columns.map((column, i) => (
                 <td key={`${slot}-${column.key}`} style={cell(i, slot, column.align)}>
@@ -163,7 +168,7 @@ export function ElementContent({
         overflow: 'hidden',
         whiteSpace: 'pre-wrap',
         overflowWrap: 'break-word',
-        lineHeight: 1.25,
+        lineHeight: element.lineHeight && element.lineHeight > 0 ? `${element.lineHeight}mm` : 1.25,
         fontWeight: element.bold ? 700 : 400,
         fontStyle: element.italic ? 'italic' : undefined,
         textDecoration: element.underline ? 'underline' : undefined,

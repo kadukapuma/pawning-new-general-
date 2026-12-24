@@ -5,7 +5,7 @@ import { AlignCenter, AlignLeft, AlignRight, ArrowDown, ArrowUp, Bold, CaseUpper
 import type { DocumentInfo } from '../lib/catalog';
 import { alignElement, followerIds, moveElement, resizeElement, updateElement } from '../lib/edit';
 import type { Align, DesignElement, PrintTemplate, TableConfig } from '../lib/types';
-import { PAPER_PRESETS, presetFor } from '../lib/paper';
+import { FORM_BACKGROUNDS, PAPER_PRESETS, presetFor } from '../lib/paper';
 import { Select } from '@/components/ui';
 
 const input = 'w-full rounded-lg border border-border bg-popover px-2 py-1.5 text-sm text-foreground';
@@ -233,6 +233,9 @@ function TableSettings({ element, info, onChange }: { element: DesignElement; in
       </div>
       <Label text="Rows side by side">
         <NumberInput value={table.repeatAcross || 1} min={1} max={4} step={1} onChange={(value) => onChange({ ...table, repeatAcross: Math.round(value) })} />
+      </Label>
+      <Label text="Fixed row height (mm), 0 = automatic">
+        <NumberInput value={table.rowHeight || 0} min={0} max={30} step={0.5} onChange={(value) => onChange({ ...table, rowHeight: value >= 2 ? value : null })} />
       </Label>
       <div className="space-y-2">
         <div className="text-[11px] font-semibold text-muted-foreground">Columns (heading, width share, alignment)</div>
@@ -464,6 +467,21 @@ export function PropertiesPanel({
                 </Label>
               )}
 
+              {isText && (
+                <Label text="Line spacing (mm), empty = automatic">
+                  <input
+                    type="number"
+                    className={input}
+                    min={2}
+                    max={30}
+                    step={0.5}
+                    value={selected.lineHeight ?? ''}
+                    placeholder="auto"
+                    onChange={(event) => patch({ lineHeight: event.target.value === '' ? null : Math.min(30, Math.max(2, Number(event.target.value))) })}
+                  />
+                </Label>
+              )}
+
               {selected.type === 'table' && <Check label="Bold" checked={!!selected.bold} onChange={(bold) => patch({ bold })} />}
 
               {isText && (
@@ -568,6 +586,20 @@ export function PropertiesPanel({
                   </div>
                 </div>
               )}
+            </div>
+
+            {/* Pre-printed form picture (screen only) */}
+            <div className="space-y-2 border-t border-border pt-3">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Pre-printed form</h3>
+              <Label text="Form picture behind the text">
+                <Select className={input} value={template.background ?? ''} onChange={(event) => onChange({ ...template, background: event.target.value || null })}>
+                  <option value="">None (blank paper)</option>
+                  {FORM_BACKGROUNDS.map((form) => (
+                    <option key={form.src} value={form.src}>{form.label}</option>
+                  ))}
+                </Select>
+              </Label>
+              <p className="text-[11px] leading-4 text-muted-foreground">Shown on screen and in the print preview page only. The printer prints the text alone, onto the pre-printed form.</p>
             </div>
 
             {/* Document Base Font */}

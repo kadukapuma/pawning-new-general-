@@ -156,6 +156,9 @@ export function DesignerCanvas({
         backgroundSize: '5mm 5mm',
       }}
     >
+      {!background && template.background && (
+        <img src={template.background} alt="" draggable={false} className="pointer-events-none absolute inset-0" style={{ width: `${width}mm`, height: `${height}mm`, maxWidth: 'none' }} />
+      )}
       {background && (
         // eslint-disable-next-line @next/next/no-img-element
         <img src={background.url} alt="" draggable={false} className="pointer-events-none absolute inset-0" style={{ width: `${width}mm`, height: `${height}mm`, opacity: background.opacity }} />

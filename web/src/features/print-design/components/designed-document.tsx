@@ -10,6 +10,7 @@ export function DesignedDocument({
   data,
   onLaidOut,
   printStyle = true,
+  printBackground = false,
 }: {
   template: PrintTemplate;
   data: DocData;
@@ -17,6 +18,8 @@ export function DesignedDocument({
   onLaidOut?: () => void;
   /** false for on-screen previews that must not change how the page prints. */
   printStyle?: boolean;
+  /** Also print the form picture (for a test on blank paper). Normally it is shown on screen only. */
+  printBackground?: boolean;
 }) {
   const [measures, setMeasures] = useState<Record<string, TableMeasure> | null>(null);
   const measureRef = useRef<HTMLDivElement>(null);
@@ -75,6 +78,16 @@ export function DesignedDocument({
           className="pd-page paper relative shrink-0 overflow-hidden bg-white shadow-sm ring-1 ring-slate-200 print:shadow-none print:ring-0"
           style={{ width: `${width}mm`, height: `${page.height}mm`, fontFamily: template.font.family, fontSize: `${template.font.size}pt`, color: '#000' }}
         >
+          {/* The pre-printed form, behind the text: on screen only, unless asked to print it too. */}
+          {template.background && (
+            <img
+              src={template.background}
+              alt=""
+              draggable={false}
+              className={printBackground ? 'pointer-events-none absolute inset-0' : 'pointer-events-none absolute inset-0 print:hidden'}
+              style={{ width: `${width}mm`, height: `${page.height}mm`, maxWidth: 'none' }}
+            />
+          )}
           {page.items.map(({ element, y, rows }, index) => (
             <div
               key={`${element.id}-${index}`}
