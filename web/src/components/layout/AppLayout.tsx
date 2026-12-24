@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronLeft, ChevronRight, Gem } from 'lucide-react'
+import { ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react'
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { Link, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '@/features/auth/AuthProvider'
@@ -295,8 +295,6 @@ function Brand() {
 /** Brand mark used in the sidebar, the top bar and on the login screen. */
 export function Logo({ className }: { className?: string }) {
   return (
-    <span className={cn('grid size-9 shrink-0 place-items-center rounded-full bg-accent text-accent-foreground', className)}>
-      <Gem className="size-[18px]" />
-    </span>
+    <img src="/logo.png" alt="Pushpa logo" className={cn('size-9 shrink-0 rounded-full bg-[#f7e9e4] object-cover', className)} />
   )
 }

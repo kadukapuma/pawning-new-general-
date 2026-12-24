@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { Gem, Loader2 } from 'lucide-react'
+import { Loader2 } from 'lucide-react'
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { Navigate, useLocation } from 'react-router-dom'
@@ -43,9 +43,7 @@ export function LoginPage() {
       <ThemeToggle className="glass absolute top-4 right-4" />
       <form noValidate onSubmit={onSubmit} className="glass w-full max-w-sm space-y-4 rounded-3xl p-8">
         <div className="flex flex-col items-center gap-2 text-center">
-          <div className="grid size-12 place-items-center glass-tint rounded-2xl bg-primary text-primary-foreground">
-            <Gem className="size-6" />
-          </div>
+          <img src="/logo.png" alt="Pushpa logo" className="size-16 rounded-2xl bg-[#f7e9e4] object-cover shadow-sm" />
           <h1 className="text-2xl font-light tracking-tight">Pushpa Pawning</h1>
           <p className="text-sm text-muted-foreground">Sign in to continue</p>
         </div>
