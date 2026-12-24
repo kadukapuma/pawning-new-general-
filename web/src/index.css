@@ -274,6 +274,31 @@ html:has(.nav-shell) {
   transition: border-left-width 200ms;
 }
 
+/* Sidebar scroll area: thin scrollbar on the left edge. rtl moves the scrollbar to the
+ * left; direct children switch back to ltr so the menu itself is unchanged. */
+@utility nav-scroll {
+  direction: rtl;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgb(255 255 255 / 0.25) transparent;
+  & > * {
+    direction: ltr;
+  }
+  &::-webkit-scrollbar {
+    width: 6px;
+  }
+  &::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  &::-webkit-scrollbar-thumb {
+    background: rgb(255 255 255 / 0.25);
+    border-radius: 999px;
+  }
+  &::-webkit-scrollbar-thumb:hover {
+    background: rgb(255 255 255 / 0.4);
+  }
+}
+
 /* Resting menu item. */
 @utility nav-pill {
   background: rgb(255 255 255 / 0.07);

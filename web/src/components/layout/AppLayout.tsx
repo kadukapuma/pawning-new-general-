@@ -73,7 +73,7 @@ function SidebarGroup({ group, selected }: { group: NavGroup; selected: string |
 function SidebarMenu({ menu, selected }: { menu: NavGroup[]; selected: string | null }) {
   const { list, tab } = useSlidingTab(selected)
   return (
-    <nav aria-label="Modules" className="min-h-0 flex-1 overflow-y-auto py-5 [scrollbar-width:none]">
+    <nav aria-label="Modules" className="nav-scroll min-h-0 flex-1 py-5">
       <div ref={list} className="relative isolate space-y-1.5">
         <span ref={tab} aria-hidden className="nav-tab pointer-events-none invisible absolute right-0 mb-0" />
         {menu.map((g) => (
@@ -116,7 +116,7 @@ function SidebarRail({ menu, selected }: { menu: NavGroup[]; selected: string | 
 
   return (
     <div ref={ref} className="relative min-h-0 flex-1">
-      <nav aria-label="Modules" onWheel={() => setOpen(null)} className="h-full overflow-y-auto [scrollbar-width:none]">
+      <nav aria-label="Modules" onWheel={() => setOpen(null)} className="nav-scroll h-full">
         <div ref={list} className="relative isolate flex flex-col items-center gap-1.5">
         <span ref={tab} aria-hidden className="pointer-events-none invisible absolute size-10 rounded-full bg-[#fffdf6]" />
         {menu.map((g) => {
